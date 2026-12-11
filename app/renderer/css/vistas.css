@@ -152,6 +152,7 @@
 .resp-circulo.fuera { transform: scale(.7); transition-duration: 6s; }
 .modo-enfoque #lateral, .modo-enfoque #barra-titulo > :not(.arrastre) { display: none; }
 .modo-enfoque #app { grid-template-columns: 0 1fr; }
+.modo-enfoque #vista { grid-column: 2; grid-row: 2; }
 .modo-enfoque #vista { border-radius: 0; border: 0; }
 .enfoque-capa { position: fixed; inset: 0; pointer-events: none; z-index: 30; }
 .enfoque-efecto { position: absolute; inset: 0; }
