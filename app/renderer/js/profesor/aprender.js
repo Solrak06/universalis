@@ -176,18 +176,18 @@ function desarrollo(panel, ctx, params) {
     };
   }
   async function nueva(otra = false) {
-    D.id = nuevoId('abierta');
+    const id = D.id = nuevoId('abierta');
     panel.innerHTML = `<div class="tarjeta centro-test"><div class="cargando-linea" style="width:220px;margin:0 auto"></div><p class="tenue" id="estado-ia" style="margin-top:14px">Pensando una buena pregunta…</p><button class="btn peq" style="margin-top:14px" data-a="cancelar">Cancelar</button></div>`;
-    panel.onclick = (e) => { if (e.target.closest('[data-a="cancelar"]')) { ctx.llamar('cancelar', D.id); inicio(); } };
+    panel.onclick = (e) => { if (e.target.closest('[data-a="cancelar"]')) { D.id = null; ctx.llamar('cancelar', id); inicio(); } };
     ctx.avatar.poner('pensando');
     try {
       const r = await ctx.llamar('abierta', { ruta: D.ruta || null, dificultad: D.dificultad, id: D.id, nueva: otra });
-      if (!D.vivo) return;
+      if (!D.vivo || D.id !== id) return;
       D.pregunta = r.pregunta;
       ctx.avatar.poner('reposo');
       ctx.decir('Tómate tu tiempo. Escribe como lo harías en el examen: ideas claras y, si puedes, un ejemplo.');
       responder();
-    } catch (e) { error(e.message); ctx.avatar.poner('reposo'); if (D.vivo) inicio(); }
+    } catch (e) { if (!D.vivo || D.id !== id) return; error(e.message); ctx.avatar.poner('reposo'); inicio(); }
   }
   function responder() {
     const p = D.pregunta;
@@ -243,7 +243,7 @@ function desarrollo(panel, ctx, params) {
         if (b.dataset.a === 'volver') inicio();
         if (b.dataset.a === 'apunte') ctx.ir('temario', { ruta: r.pregunta.ruta, ubicacion: r.pregunta.ubicacion });
       };
-    } catch (e) { error(e.message); ctx.avatar.poner('reposo'); if (D.vivo) responder(); }
+    } catch (e) { if (!D.vivo) return; error(e.message); ctx.avatar.poner('reposo'); responder(); }
   }
   panel.innerHTML = cargando();
   if (params.empezar) nueva(); else inicio();
