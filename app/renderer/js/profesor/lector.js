@@ -97,7 +97,7 @@ async function abrir(L, ruta, ubicacion = null) {
     requestAnimationFrame(() => { cont.scrollTop = d.posicion * (cont.scrollHeight - cont.clientHeight); });
     if (d.posicion > 0.05) avisar('Te llevo a donde lo dejaste.', { duracion: 1800 });
   }
-  L.ctx.decir(`«${esc(d.tema)}»: ${d.minutos ? `unos ${d.minutos} minutos de lectura` : 'documento'}. Selecciona cualquier trozo y te lo explico o te pregunto sobre él.`);
+  L.ctx.decir(`«${esc(d.tema)}»: ${d.minutos ? `unos ${d.minutos} minutos de lectura` : 'documento'}. ${L.ctx.ia.disponible ? 'Selecciona cualquier trozo y te lo explico o te pregunto sobre él.' : 'Selecciona cualquier trozo y te hago un test sobre él.'}`);
 }
 
 function numeroPagina(ubicacion) { const m = /(\d+)/.exec(ubicacion || ''); return m ? +m[1] : 1; }

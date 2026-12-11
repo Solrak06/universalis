@@ -1,5 +1,21 @@
 # Novedades
 
+## 12 de diciembre de 2026 · Universalis 3, en JavaScript
+
+- **Todo el programa rehecho en JavaScript** (Electron). Abre con `Universalis.bat`. Mismos datos: tus
+  asignaturas, notas, progreso del profesor, tarjetas y preguntas guardadas siguen ahí.
+- **Diseño nuevo**: barra lateral, tarjetas, gráficas, animaciones suaves, tema claro y oscuro, y tus ajustes
+  de antes (paleta, marco, fondo, color) respetados. Paleta de comandos con `Ctrl+K`.
+- **Profesor nuevo**: una ilustración animada que parpadea, piensa mientras prepara preguntas, habla cuando
+  escribe la IA y se alegra cuando aciertas. El retrato de siempre sigue en Ajustes › Profesor › Clásico.
+- **Estudio**: plan de hoy, test con corrección al momento o al final, simulacro, repaso y «Mis fallos»,
+  tarjetas que se giran con repaso espaciado, lector de PDF con selección («Test de este trozo»), resúmenes,
+  mapas mentales, desarrollo con corrección, buscador y glosario, progreso con mapa de actividad y logros.
+- **Concentración**: pomodoro siempre a mano, diez ambientes sonoros sin internet, modo enfoque y respiración.
+- **Aviso de notas**: si una prueba con fecha futura está marcada como calificada con un 0, Inicio te lo dice
+  y la puedes pasar a pendiente con un clic (y deshacerlo).
+- La versión anterior sigue disponible en `Gestor clasico.bat`.
+
 ## 6 de noviembre de 2026
 
 ### Lector del Temario

@@ -1,5 +1,30 @@
 # Universalis · Gestor de Asignaturas
 
+> **Novedad (diciembre de 2026): Universalis está reescrito en JavaScript** (Electron), con una interfaz
+> nueva, un profesor ilustrado y animado y las mismas funciones de estudio, más pulidas. Usa **los mismos
+> datos** que la versión anterior (`datos/asignaturas.json` y `datos/profesor/`), así que no se pierde nada.
+>
+> - **Abrir:** doble clic en `Universalis.bat` (o en el icono «Universalis» del Escritorio; si no está,
+>   `crear_acceso_directo.bat` lo crea). La primera vez, si falta Electron, se instala solo con `npm install`
+>   (hace falta [Node.js](https://nodejs.org)).
+> - **Código:** `app/` — `app/main/` (datos, motor del profesor, IA) y `app/renderer/` (interfaz en HTML,
+>   CSS y JavaScript sin framework).
+> - **Pruebas:** `cd app` y `npm test` (trabajan sobre copias temporales, nunca sobre tus datos).
+> - **Versión anterior (C++):** sigue aquí, intacta: `Gestor clasico.bat`. Todo lo que viene debajo describe
+>   esa versión clásica, cuyo formato de datos comparte la nueva.
+>
+> | Pantalla | Qué hay |
+> |---|---|
+> | Inicio | Media del expediente, próxima prueba, estudio de hoy, semana, próximas pruebas, tus asignaturas |
+> | Asignaturas | Ficha de cada asignatura, pruebas y notas editables, «¿Y si…?» para simular la nota |
+> | Calendario | Mes completo con días de clase; arrastra una prueba para cambiarla de día |
+> | Profesor | Plan de hoy, tests (simulacro, repaso, mis fallos), tarjetas con repaso espaciado, desarrollo, lector de apuntes, resúmenes, mapas, buscador y glosario, progreso y logros. Con IA: dudas y explicaciones |
+> | Concentración | Pomodoro en la barra lateral, ambientes sonoros generados en el ordenador, modo enfoque y respiración guiada |
+> | Ajustes | Tema claro/oscuro/Windows, color, paleta, marco, fondo, letra, IA, copias de seguridad, informe |
+>
+> Atajos: `Ctrl+K` buscar o ir a cualquier sitio · `Ctrl+1…5` pantallas · `Ctrl+N` nueva prueba ·
+> `Ctrl+P` profesor · `Ctrl+Z` deshacer · `F1` ayuda · `F11` pantalla completa.
+
 Programa en C++17 para llevar el control del curso: calendario de exámenes, desglose de
 notas con ponderaciones, nota media por asignatura y acceso directo a las carpetas de
 temario y prácticas. Exporta además un informe HTML.
