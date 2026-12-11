@@ -35,3 +35,6 @@ GestorAsignaturas.layout
 desktop.ini
 Thumbs.db
 *.lnk
+
+# --- Electron: dependencias (se instalan con npm install en app/)
+app/node_modules/

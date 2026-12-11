@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: file:; media-src 'self' blob: file:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' blob: file:">
+  <title>Universalis</title>
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/vistas.css">
+  <link rel="stylesheet" href="css/profesor.css">
+</head>
+<body>
+  <div id="fondo" aria-hidden="true"></div>
+  <div id="app">
+    <header id="barra-titulo">
+      <div class="marca"><span class="logo" aria-hidden="true"></span><span>Universalis</span></div>
+      <div id="titulo-vista"></div>
+      <button id="boton-paleta" class="buscador-global" title="Buscar o ir a… (Ctrl+K)">
+        <span data-icono="buscar"></span><span>Buscar o ir a…</span><kbd>Ctrl K</kbd>
+      </button>
+      <div class="arrastre"></div>
+    </header>
+    <nav id="lateral" aria-label="Secciones"></nav>
+    <main id="vista" tabindex="-1"></main>
+  </div>
+  <div id="capa-dialogos"></div>
+  <div id="avisos" role="status" aria-live="polite"></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

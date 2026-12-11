@@ -1,0 +1,19 @@
+{
+  "name": "universalis",
+  "version": "3.0.0",
+  "description": "Universalis: tu espacio académico con profesor de estudio (Electron + JavaScript)",
+  "main": "main/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test pruebas/"
+  },
+  "author": "Universalis",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "pdfjs-dist": "4.10.38"
+  },
+  "devDependencies": {
+    "electron": "45.2.2"
+  }
+}
