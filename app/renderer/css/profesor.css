@@ -46,7 +46,7 @@
 .av-piensa .p2 { animation-delay: .15s !important; } .av-piensa .p3 { animation-delay: .3s !important; }
 @keyframes punto-piensa { 0%, 100% { opacity: .3; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-2px); } }
 .avatar.hablando .av-boca-normal { animation: hablar .26s infinite alternate ease-in-out; }
-@keyframes hablar { to { transform: scale(1.1, 2.6); } }
+@keyframes hablar { to { transform: scale(1.05, 1.9); } }
 .avatar.contento .av-ojos-abiertos, .avatar.contento .av-boca-normal { opacity: 0; }
 .avatar.contento .av-ojos-felices, .avatar.contento .av-boca-sonrisa { opacity: 1; }
 .avatar.contento .av-cabeza { animation: asentir .5s ease-in-out 2; }

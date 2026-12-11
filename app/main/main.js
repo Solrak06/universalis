@@ -18,6 +18,8 @@ function log(...partes) {
   try { fs.appendFileSync(registro, `[${new Date().toISOString()}] ${partes.join(' ')}\n`); } catch {}
 }
 
+app.setName('Universalis');
+if (process.platform === 'win32') app.setAppUserModelId('Universalis');
 if (!process.env.UNIVERSALIS_QA && !app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => { if (ventana) { if (ventana.isMinimized()) ventana.restore(); ventana.focus(); } });
 
@@ -27,7 +29,7 @@ function crearVentana() {
     width: 1440, height: 900, minWidth: 980, minHeight: 640, show: false,
     backgroundColor: oscuro ? '#0b0d12' : '#f5f6fa',
     title: 'Universalis',
-    icon: path.join(BASE, 'gestor.ico'),
+    icon: path.join(__dirname, '..', '..', 'gestor.ico'),
     titleBarStyle: 'hidden',
     titleBarOverlay: { color: '#00000000', symbolColor: oscuro ? '#c9cede' : '#3b4252', height: 46 },
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false, spellcheck: false },

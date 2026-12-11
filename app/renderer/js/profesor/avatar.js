@@ -25,7 +25,7 @@ const SVG = `<svg viewBox="0 0 200 200" class="avatar-svg" aria-hidden="true">
       <path d="M62 104 C64 130 80 142 100 142 C120 142 136 130 138 104 C134 116 126 121 117 120 C110 115 90 115 83 120 C74 121 66 116 62 104Z" fill="#b8bec8"/>
       <path d="M85 113 C91 108.5 109 108.5 115 113 C109 116 91 116 85 113Z" fill="#a7aeba"/>
       <g class="av-boca">
-        <ellipse class="av-boca-normal" cx="100" cy="122" rx="6.5" ry="2.3" fill="#7a3b33"/>
+        <path class="av-boca-normal" d="M92.5 120.2 Q100 126.4 107.5 120.2 Q100 123.6 92.5 120.2Z" fill="#7a3b33"/>
         <path class="av-boca-sonrisa" d="M90 119 Q100 130 110 119 Q100 124 90 119Z" fill="#7a3b33"/>
       </g>
       <path d="M58 92 C55 60 76 42 100 42 C125 42 145 60 142 92 C139 79 133 70 124 65 C113 72 90 74 74 67 C67 73 61 82 58 92Z" fill="#b8bec8"/>

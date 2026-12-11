@@ -1,6 +1,6 @@
 @echo off
 REM ============================================================
-REM  Crea el icono "Gestor de Asignaturas" en el Escritorio.
+REM  Crea el icono "Universalis" en el Escritorio.
 REM  Ejecutalo una sola vez.
 REM ============================================================
 
