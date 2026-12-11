@@ -14,17 +14,17 @@ import * as seguimiento from './seguimiento.js';
 
 export const SECCIONES = [
   { id: 'hoy', titulo: 'Hoy', icono: 'inicio', grupo: '', modulo: hoy },
-  { id: 'test', titulo: 'Test', icono: 'check', grupo: 'Practicar', modulo: test },
-  { id: 'tarjetas', titulo: 'Tarjetas', icono: 'tarjetas', grupo: 'Practicar', modulo: tarjetas },
-  { id: 'desarrollo', titulo: 'Desarrollo', icono: 'lapiz', grupo: 'Practicar', modulo: aprender, vista: 'desarrollo' },
-  { id: 'fallos', titulo: 'Mis fallos', icono: 'marcador', grupo: 'Practicar', modulo: seguimiento, vista: 'fallos' },
+  { id: 'test', frase: 'Elige cuántas preguntas y de qué temas. Si fallas, te explico por qué con la frase de tus apuntes.', titulo: 'Test', icono: 'check', grupo: 'Practicar', modulo: test },
+  { id: 'tarjetas', frase: 'Intenta responder antes de girar la tarjeta: así se queda mucho mejor.', titulo: 'Tarjetas', icono: 'tarjetas', grupo: 'Practicar', modulo: tarjetas },
+  { id: 'desarrollo', frase: 'Te hago una pregunta abierta y compruebo si recoges las ideas clave.', titulo: 'Desarrollo', icono: 'lapiz', grupo: 'Practicar', modulo: aprender, vista: 'desarrollo' },
+  { id: 'fallos', frase: 'Aquí guardo las preguntas que se te resisten. Repásalas hasta quitarlas de la lista.', titulo: 'Mis fallos', icono: 'marcador', grupo: 'Practicar', modulo: seguimiento, vista: 'fallos' },
   { id: 'temario', titulo: 'Temario', icono: 'documento', grupo: 'Aprender', modulo: lector },
-  { id: 'resumenes', titulo: 'Resúmenes', icono: 'lista', grupo: 'Aprender', modulo: aprender, vista: 'resumenes' },
-  { id: 'mapas', titulo: 'Mapas', icono: 'mapa', grupo: 'Aprender', modulo: aprender, vista: 'mapas' },
-  { id: 'dudas', titulo: 'Dudas', icono: 'chat', grupo: 'Aprender', modulo: aprender, vista: 'dudas', ia: true },
-  { id: 'buscar', titulo: 'Buscar', icono: 'buscar', grupo: 'Aprender', modulo: aprender, vista: 'buscar' },
-  { id: 'progreso', titulo: 'Progreso', icono: 'grafica', grupo: 'Seguimiento', modulo: seguimiento, vista: 'progreso' },
-  { id: 'logros', titulo: 'Logros', icono: 'trofeo', grupo: 'Seguimiento', modulo: seguimiento, vista: 'logros' },
+  { id: 'resumenes', frase: 'Elige un tema y te lo resumo en lo esencial.', titulo: 'Resúmenes', icono: 'lista', grupo: 'Aprender', modulo: aprender, vista: 'resumenes' },
+  { id: 'mapas', frase: 'Un mapa por tema: las ideas principales de un vistazo.', titulo: 'Mapas', icono: 'mapa', grupo: 'Aprender', modulo: aprender, vista: 'mapas' },
+  { id: 'dudas', frase: 'Pregúntame lo que no entiendas. Te contesto con tus apuntes y te digo de dónde sale.', titulo: 'Dudas', icono: 'chat', grupo: 'Aprender', modulo: aprender, vista: 'dudas', ia: true },
+  { id: 'buscar', frase: 'Busca cualquier palabra en todos tus apuntes, o repasa el glosario.', titulo: 'Buscar', icono: 'buscar', grupo: 'Aprender', modulo: aprender, vista: 'buscar' },
+  { id: 'progreso', frase: 'Así vas. Lo que más rinde ahora es practicar tus temas más flojos.', titulo: 'Progreso', icono: 'grafica', grupo: 'Seguimiento', modulo: seguimiento, vista: 'progreso' },
+  { id: 'logros', frase: 'Cada test, tarjeta y día de estudio suma experiencia.', titulo: 'Logros', icono: 'trofeo', grupo: 'Seguimiento', modulo: seguimiento, vista: 'logros' },
 ];
 
 // Estado del profesor que sobrevive al cambiar de vista.
@@ -137,6 +137,7 @@ export function montar(cont, params = {}) {
     raiz.className = 'seccion-raiz';
     panel.appendChild(raiz);
     document.getElementById('titulo-vista').textContent = `Profesor · ${s.titulo}`;
+    if (s.frase) ctx.decir(s.frase);
     const r = s.modulo.montar(raiz, ctx, { ...parametros, vista: s.vista });
     limpiezaSeccion = typeof r === 'function' ? r : null;
   }

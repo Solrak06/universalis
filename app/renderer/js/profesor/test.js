@@ -4,6 +4,7 @@ import { esc, nota1, plural, duracion, reloj, markdown } from '../util.js';
 import { avisar, error, exito, confirmar, cargando } from '../ui.js';
 import { P } from './profesor.js';
 import { abrirPanelExplicar } from './chat.js';
+import { sumarTiempo } from './api.js';
 
 const FORMATOS = [['definicion', 'Definición'], ['completar', 'Completar'], ['aplicacion', 'Caso práctico'], ['relacion', 'Relacionar'], ['razonamiento', 'Razonamiento'], ['falsa', '¿Cuál es falsa?']];
 const LETRAS = 'ABCD';
@@ -293,6 +294,7 @@ async function terminar(t) {
     P.datos.pendiente = null;
     P.datos.resumen = r.resumen;
     t.ctx.repintarNav();
+    await sumarTiempo(t.ctx.codigo, r.resultado.segundos || 0, 'test');
     t.ctx.refrescarResumen();
     mostrarResultado(t, r.resultado);
   } catch (e) { error(e.message); }

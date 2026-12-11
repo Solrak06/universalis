@@ -18,3 +18,12 @@ export function escuchar(fn) {
   oyentes.add(fn);
   return () => oyentes.delete(fn);
 }
+
+// Suma al «estudio de hoy» el tiempo de un test o de un repaso (si hay un pomodoro en marcha ya cuenta él).
+export async function sumarTiempo(codigo, segundos, tipo) {
+  try {
+    if (window.uniConcentrando && window.uniConcentrando()) return;
+    const minutos = Math.round(Math.min(segundos, 3 * 3600) / 60);
+    if (codigo && minutos >= 1) await window.uni.curso.registrar(codigo, minutos, tipo);
+  } catch {}
+}

@@ -4,7 +4,7 @@ import { esc, plural, markdown } from '../util.js';
 import { error, cargando, vacio } from '../ui.js';
 import { P } from './profesor.js';
 import { abrirPanelExplicar } from './chat.js';
-import { nuevoId } from './api.js';
+import { nuevoId, sumarTiempo } from './api.js';
 
 const DIAS = [0, 1, 3, 7, 16, 35];
 const CAJAS = ['Nuevas', '1 día', '3 días', '1 semana', '16 días', '35 días'];
@@ -58,6 +58,7 @@ async function inicio(s) {
 }
 
 async function empezar(s, extra = false) {
+  s.desde = Date.now();
   s.panel.innerHTML = cargando('Barajando…');
   try {
     const d = await s.ctx.llamar('tarjetas', { n: s.n, temas: s.temas, extra });
@@ -155,6 +156,7 @@ function fin(s) {
   s.ctx.refrescarResumen();
   s.ctx.repintarNav();
   if (!total) { inicio(s); return; }
+  sumarTiempo(s.ctx.codigo, (Date.now() - (s.desde || Date.now())) / 1000, 'tarjetas').then(() => s.ctx.refrescarResumen());
   s.ctx.avatar.poner('contento', 2500);
   s.ctx.decir(bien >= total * 0.7 ? '¡Tu memoria va como un tiro! Mañana te esperan las siguientes.' : 'Buen repaso. Las que no sabías vuelven pronto: así se fijan.');
   s.panel.innerHTML = `<div class="tarjeta centro-test"><span class="icono-burbuja grande">${icono('trofeo')}</span><h2>¡Repaso terminado!</h2>

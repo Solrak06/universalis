@@ -251,6 +251,7 @@ export class Concentracion {
     this.efecto = null;
   }
   iniciar() {
+    window.uniConcentrando = () => this.fase === 'trabajo' && !this.pausado;
     this.codigo = localStorage.getItem('concentracion.codigo') || '';
     const amb = estado.curso.ajustes.ambiente;
     this.ambiente = amb || '';
