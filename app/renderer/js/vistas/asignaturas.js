@@ -61,7 +61,8 @@ function detalle(a, i) {
   if (estado.curso.ajustes.ordenarPorDia !== false) examenes.sort(([x], [y]) => (x.fecha || '9999').localeCompare(y.fecha || '9999'));
   let necesitaTxt, necesitaClase = '';
   if (n.necesaria === 0) { necesitaTxt = '¡Asegurado!'; necesitaClase = 'verde'; }
-  else if (n.necesaria < 0) { necesitaTxt = 'Sin pruebas'; }
+  else if (n.necesaria < 0 && a.examenes.length) { necesitaTxt = n.media >= objetivo ? 'Conseguido' : '—'; necesitaClase = n.media >= objetivo ? 'verde' : ''; }
+  else if (n.necesaria < 0) { necesitaTxt = '—'; }
   else if (n.necesaria > 10) { necesitaTxt = nota1(n.necesaria); necesitaClase = 'rojo'; }
   else { necesitaTxt = nota1(n.necesaria); necesitaClase = n.necesaria >= 8 ? 'naranja' : ''; }
   const simInicial = n.necesaria > 0 && n.necesaria <= 10 ? Math.ceil(n.necesaria * 10) / 10 : 7;
@@ -92,7 +93,7 @@ function detalle(a, i) {
     <div class="rejilla r4" style="margin-top:16px">
       <div class="tarjeta kpi"><span class="etq">Media actual</span><span class="valor" style="color:${cal.color}">${nota1(n.media)}</span><span class="pie">${n.media === null ? 'Aún sin notas' : `<span class="chip ${cal.clase}">${cal.texto}</span>`}</span></div>
       <div class="tarjeta kpi"><span class="etq">Acumulado</span><span class="valor">${formatoNota(n.acumulada)}<small>/ 10</small></span><span class="pie">Puntos ya conseguidos</span></div>
-      <div class="tarjeta kpi"><span class="etq">Para un ${formatoNota(objetivo)}</span><span class="valor ${necesitaClase ? `texto-${necesitaClase}` : ''}">${necesitaTxt}</span><span class="pie">${n.necesaria > 10 ? 'Ya no es posible llegar' : n.necesaria > 0 ? 'Media necesaria en lo que queda' : n.necesaria === 0 ? 'Ya tienes el objetivo' : 'Añade pruebas con ponderación'}</span></div>
+      <div class="tarjeta kpi"><span class="etq">Para un ${formatoNota(objetivo)}</span><span class="valor ${necesitaClase ? `texto-${necesitaClase}` : ''}">${necesitaTxt}</span><span class="pie">${n.necesaria > 10 ? 'Ya no es posible llegar' : n.necesaria > 0 ? 'Media necesaria en lo que queda' : n.necesaria === 0 ? 'Ya tienes el objetivo' : a.examenes.length ? 'No quedan pruebas por calificar' : 'Añade pruebas con ponderación'}</span></div>
       <div class="tarjeta kpi"><span class="etq">Evaluado</span><span class="valor">${formatoNota(n.pondCal)}<small>%</small></span><div class="barra-prog fina" style="--p:${Math.min(100, n.pondCal)}%;--c:${color}"><i></i></div></div>
     </div>
 

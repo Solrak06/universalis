@@ -96,9 +96,9 @@
 .celda.hoy .celda-num { background: var(--acento); color: var(--sobre-acento); }
 .celda-clases { display: flex; gap: 2px; }
 .celda-clases i { width: 5px; height: 5px; border-radius: 50%; background: var(--c); opacity: .8; }
-.evento { font-size: .76em; padding: 3px 6px; border-radius: 6px; background: color-mix(in oklab, var(--c) 22%, transparent); border-left: 3px solid var(--c); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: grab; }
+.evento { font-size: .8em; font-weight: 500; padding: 4px 7px; line-height: 1.3; border-radius: 6px; background: color-mix(in oklab, var(--c) 22%, transparent); border-left: 3px solid var(--c); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: grab; }
 .evento b { font-weight: 700; }
-.evento.hecho { opacity: .55; text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--texto) 40%, transparent); }
+.evento.hecho { opacity: .6; background: color-mix(in oklab, var(--c) 10%, transparent); }
 .evento.arrastrando { opacity: .4; }
 .evento-mas { font-size: .72em; color: var(--texto-2); padding-left: 6px; }
 .cal-lado { display: flex; flex-direction: column; gap: 4px; max-height: calc(100vh - 190px); overflow: auto; position: sticky; top: 0; }
@@ -167,3 +167,7 @@
 .opcion-grande > span { display: flex; flex-direction: column; gap: 2px; }
 .aviso-ceros { margin-bottom: 16px; padding: 14px 18px; border-color: color-mix(in srgb, var(--naranja) 35%, transparent); }
 .lado-evento > div > b { display: block; }
+
+.grafica-vacia { display: flex; align-items: center; gap: 14px; min-height: 150px; padding: 8px 4px; }
+.grafica-vacia p { line-height: 1.55; }
+.dialogo-cuerpo, .panel-lateral, .lista-lateral, .lista-lateral #lista, .indice-lista, .paleta-lista, .menu-asig, #lateral { overscroll-behavior: contain; }

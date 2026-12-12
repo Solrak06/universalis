@@ -165,6 +165,7 @@ function graficaMinutos() {
   for (let i = 13; i >= 0; i--) { const d = masDias(h, -i); dias.push([d, estado.minutos.dias?.[iso(d)] || 0]); }
   const max = Math.max(estado.curso.ajustes.objetivoDiario || 60, ...dias.map((x) => x[1]));
   const objetivo = estado.curso.ajustes.objetivoDiario || 60;
+  if (!dias.some((x) => x[1] > 0)) return `<div class="grafica-vacia"><span class="icono-burbuja">${icono('reloj')}</span><p><b>Aún no hay minutos registrados</b><br><span class="tenue">Empieza un pomodoro, un test o un repaso de tarjetas y aquí verás tus últimos 14 días.</span></p></div>`;
   return `<div class="grafica-barras" style="--obj:${(100 * objetivo) / max}%">${dias.map(([d, m]) => `<div class="gb-col ${iso(d) === iso(h) ? 'hoy' : ''}" data-consejo="${d.getDate()} ${MESES[d.getMonth()].slice(0, 3)}: ${m} min"><i style="height:${Math.max(m ? 6 : 2, (100 * m) / max)}%" class="${m >= objetivo ? 'cumplido' : ''}"></i><span>${LETRAS_DIA[diaSemana(d)]}</span></div>`).join('')}<div class="gb-objetivo"></div></div>`;
 }
 
