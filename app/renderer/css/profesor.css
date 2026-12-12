@@ -384,3 +384,4 @@ button.intento:hover { background: var(--panel-2); }
 .lista-lateral .indice-lista, .lista-lateral #lista { overflow: auto; flex: 1; margin: 8px -6px 0; padding: 0 6px; }
 .tarjetas-inicio > .rejilla { align-items: start; }
 .cara > .chip, .cara > .fila { align-self: flex-start; }
+.tarjetas-inicio .tarjeta-temas .lista-temas { max-height: 290px; }

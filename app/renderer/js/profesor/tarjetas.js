@@ -42,7 +42,8 @@ async function inicio(s) {
       <div class="tarjeta"><h3>Tu memoria</h3><p class="muy-tenue peq-txt" style="margin:4px 0 16px">Cada acierto sube la tarjeta de caja y la aleja en el tiempo.</p>
         <div class="cajas">${[m.nuevas, ...m.cajas.slice(1)].map((v, i) => `<div class="caja-col"><span class="num">${v}</span><i style="height:${Math.max(4, (100 * v) / max)}%" class="c${i}"></i><span class="muy-tenue">${CAJAS[i]}</span></div>`).join('')}</div>
         <div class="fila peq-txt tenue" style="margin-top:14px;gap:14px"><span>${m.total} en el mazo</span><span>${m.dominadas} dominadas</span></div></div>
-      <div class="tarjeta"><div class="fila"><h3 style="flex:1">Temas</h3><button class="btn peq fantasma" data-a="todos">Todos</button></div>
+      <div class="tarjeta tarjeta-temas"><div class="fila"><h3 style="flex:1">Temas</h3><button class="btn peq fantasma" data-a="todos">Todos</button></div>
+        <p class="muy-tenue peq-txt" style="margin:4px 0 0">${s.temas && s.temas.length ? `Solo ${plural(s.temas.length, 'tema marcado', 'temas marcados')}.` : 'Sin marcar ninguno, repasas todos.'}</p>
         <div class="lista-temas" style="margin-top:10px">${temas.map((a) => `<label class="tema-item"><input type="checkbox" data-ruta="${esc(a.ruta)}" ${s.temas && s.temas.includes(a.ruta) ? 'checked' : ''}><span class="caja-check">${icono('check')}</span><span class="recorte">${esc(a.tema)}</span></label>`).join('')}</div></div>
     </div></div>`;
   s.panel.onchange = () => { const r = [...s.panel.querySelectorAll('[data-ruta]:checked')].map((i) => i.dataset.ruta); s.temas = r.length ? r : null; inicio(s); };
