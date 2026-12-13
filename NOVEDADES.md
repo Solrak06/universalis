@@ -28,8 +28,14 @@
 - **Cerrar la ventana del Profesor cierra Universalis.** Para volver al panel, «Volver a Universalis» al
   final del menú lateral.
 - **Spotify**: en «Música», pestaña **Spotify**. Conecta con la app de Spotify del ordenador (sin claves),
-  muestra lo que suena, tiene anterior / reproducir / siguiente, listas para estudiar y «Abrir enlace
-  copiado» para tus propias listas.
+  muestra lo que suena, tiene anterior / reproducir / siguiente (las órdenes van directas a la ventana de
+  Spotify, así no las recoge otro reproductor), listas para estudiar y «Abrir enlace copiado» para tus
+  propias listas. Mientras Spotify arranca, el panel dice «Abriendo Spotify…».
+- **Conectar mi cuenta** (opcional, Spotify Premium): con la API oficial de Spotify las listas **suenan al
+  pulsarlas**, el volumen se controla desde el panel y se ve lo que suena aunque sea en el móvil. Se hace una
+  sola vez: crear una app gratuita en el panel de desarrolladores de Spotify, pegar su Client ID y aceptar en
+  el navegador (OAuth con PKCE, sin contraseñas ni servidores intermedios). El permiso se guarda en
+  `datos/spotify.json`; «Desconectar» lo borra.
 
 ## 6 de noviembre de 2026
 

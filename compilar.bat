@@ -67,7 +67,7 @@ if defined WINDRES (
 
 REM ---------- 4. version grafica ----------
 echo [1/2] Compilando la version grafica (gestor_gui.exe)...
-"%GPP%" -std=c++17 -O2 -Wall -Iinclude %COMUNES% src\GuiMain.cpp src\GuiProfesor.cpp src\GuiProfesorEstudio.cpp src\GuiProfesorHerramientas.cpp src\GuiAjustes.cpp src\GuiAgenda.cpp src\GuiProfesorEnfoque.cpp src\GuiProfesorComandos.cpp src\GuiProfesorTemario.cpp src\GuiProfesorAmbiente.cpp src\Musica.cpp src\ProfesorMotor.cpp src\GuiUtil.cpp src\GuiCalendario.cpp src\GuiNav.cpp src\Spotify.cpp %RECURSO% -o gestor_gui.exe -mwindows %ESTATICO% -lgdiplus -lcomctl32 -lcomdlg32 -lshell32 -lole32 -lgdi32 -luser32 -lmsimg32 -ladvapi32 -lwinmm > compilacion_gui.log 2>&1
+"%GPP%" -std=c++17 -O2 -Wall -Iinclude %COMUNES% src\GuiMain.cpp src\GuiProfesor.cpp src\GuiProfesorEstudio.cpp src\GuiProfesorHerramientas.cpp src\GuiAjustes.cpp src\GuiAgenda.cpp src\GuiProfesorEnfoque.cpp src\GuiProfesorComandos.cpp src\GuiProfesorTemario.cpp src\GuiProfesorAmbiente.cpp src\Musica.cpp src\ProfesorMotor.cpp src\GuiUtil.cpp src\GuiCalendario.cpp src\GuiNav.cpp src\Spotify.cpp %RECURSO% -o gestor_gui.exe -mwindows %ESTATICO% -lgdiplus -lcomctl32 -lcomdlg32 -lshell32 -lole32 -lgdi32 -luser32 -lmsimg32 -ladvapi32 -lwinmm -lwinhttp -lbcrypt -lws2_32 > compilacion_gui.log 2>&1
 
 if not errorlevel 1 (
     echo       [OK] gestor_gui.exe

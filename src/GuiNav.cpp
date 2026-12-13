@@ -27,6 +27,9 @@ struct Estado {
     // Pulso al pulsar (0..1, baja solo)
     double pulso = 0;
     int pulsoOpcion = -1;
+    // Brillo del texto de cada opcion (0 = reposo, 1 = bajo el raton): se funde, no salta
+    std::vector<double> brillo;
+    ULONGLONG ultimoTic = 0;     // para animar por tiempo real, no por tics
     HWND ayuda = NULL;
     int ayudaDe = -2;
 };
@@ -87,6 +90,8 @@ void colocarOpciones(HWND h, Estado* s) {
 }
 
 bool animando(const Estado* s) {
+    for (std::size_t i = 0; i < s->brillo.size(); ++i)
+        if (std::fabs(s->brillo[i] - ((int)i == s->encima ? 1.0 : 0.0)) > 0.01) return true;
     return std::fabs(s->rx - s->dx) > 0.5 || std::fabs(s->rw - s->dw) > 0.5 || std::fabs(s->ra - s->da) > 0.01 ||
            s->pulso > 0.01;
 }
@@ -108,9 +113,12 @@ void apuntarResalte(HWND h, Estado* s) {
     } else {
         s->da = 0.0;
     }
+    s->brillo.resize(s->opciones.size(), 0.0);
     if (!gui::estilo().animaciones) {
         s->rx = s->dx; s->rw = s->dw; s->ra = s->da; s->pulso = 0;
+        for (std::size_t k = 0; k < s->brillo.size(); ++k) s->brillo[k] = (int)k == s->encima ? 1.0 : 0.0;
     }
+    if (!s->ultimoTic) s->ultimoTic = GetTickCount64();
     SetTimer(h, TIMER_ANIM, 15, NULL);
     InvalidateRect(h, NULL, FALSE);
 }
@@ -203,7 +211,7 @@ void pintar(HWND h, HDC destino) {
                 if (!activa) alfaTexto = 110;
             } else {
                 if (!activa) alfaTexto = 90;
-                else if (!encima) alfaTexto = 200;
+                else alfaTexto = 200 + (int)(55 * (i < s->brillo.size() ? s->brillo[i] : (encima ? 1.0 : 0.0)));
                 if (apretada) {
                     Gdiplus::GraphicsPath p;
                     capsula(p, (float)z.left, (float)z.top, (float)(z.right - z.left), (float)(z.bottom - z.top));
@@ -217,7 +225,7 @@ void pintar(HWND h, HDC destino) {
             int iconoTam = gui::escalar(18);
             // Pulso: el icono crece un poco y vuelve al pulsar
             if ((int)i == s->pulsoOpcion && s->pulso > 0.01)
-                iconoTam = (int)(iconoTam * (1.0 + 0.22 * std::sin(s->pulso * 3.14159)));
+                iconoTam = (int)std::lround(iconoTam * (1.0 + 0.18 * std::sin(s->pulso * 3.14159)));
             COLORREF tintaIcono = alfaTexto >= 255 ? color : gui::mezclar(barra, color, alfaTexto / 255.0);
             gui::dibujarIcono(dc, o.icono, x + gui::escalar(9), z.top + altoZ / 2, iconoTam, tintaIcono);
             if (!o.texto.empty()) {
@@ -331,6 +339,7 @@ LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 if (gui::estilo().animaciones) {
                     s->pulso = 1.0;
                     s->pulsoOpcion = i;
+                    if (!s->ultimoTic) s->ultimoTic = GetTickCount64();
                     SetTimer(h, TIMER_ANIM, 15, NULL);
                 }
                 SendMessageW(GetParent(h), WM_COMMAND, MAKEWPARAM(s->opciones[(std::size_t)i].id, BN_CLICKED), (LPARAM)h);
@@ -339,14 +348,27 @@ LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         }
         case WM_TIMER:
             if (wp == TIMER_ANIM && s) {
-                // Seguimiento suave (exponencial): rapido al principio, se posa despacio
-                const double k = 0.30;
-                s->rx += (s->dx - s->rx) * k;
-                s->rw += (s->dw - s->rw) * k;
-                s->ra += (s->da - s->ra) * (s->da > s->ra ? 0.35 : 0.22);
-                s->pulso = std::max(0.0, s->pulso - 0.07);
+                // Seguimiento suave (exponencial) medido en tiempo real: va igual aunque Windows
+                // agrupe los tics del temporizador. tau = tiempo para recorrer ~63 % del camino.
+                ULONGLONG ahora = GetTickCount64();
+                double dt = s->ultimoTic ? (double)(ahora - s->ultimoTic) : 15.0;
+                dt = std::max(1.0, std::min(dt, 50.0));  // tras un parón, no saltar de golpe
+                s->ultimoTic = ahora;
+                auto paso = [dt](double tau) { return 1.0 - std::exp(-dt / tau); };
+                const double kMov = paso(42.0);
+                s->rx += (s->dx - s->rx) * kMov;
+                s->rw += (s->dw - s->rw) * kMov;
+                s->ra += (s->da - s->ra) * paso(s->da > s->ra ? 32.0 : 60.0);
+                s->brillo.resize(s->opciones.size(), 0.0);
+                for (std::size_t k = 0; k < s->brillo.size(); ++k) {
+                    double meta = (int)k == s->encima ? 1.0 : 0.0;
+                    s->brillo[k] += (meta - s->brillo[k]) * paso(meta > s->brillo[k] ? 30.0 : 70.0);
+                }
+                s->pulso = std::max(0.0, s->pulso - dt / 220.0);  // el pulso dura 220 ms
                 if (!animando(s)) {
                     s->rx = s->dx; s->rw = s->dw; s->ra = s->da; s->pulso = 0;
+                    for (std::size_t k = 0; k < s->brillo.size(); ++k) s->brillo[k] = (int)k == s->encima ? 1.0 : 0.0;
+                    s->ultimoTic = 0;
                     KillTimer(h, TIMER_ANIM);
                 }
                 InvalidateRect(h, NULL, FALSE);

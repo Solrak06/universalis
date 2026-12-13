@@ -49,7 +49,7 @@ if(WIN32)
         gestor.rc
     )
     target_include_directories(gestor_gui PRIVATE include)
-    target_link_libraries(gestor_gui PRIVATE gdiplus comctl32 comdlg32 shell32 ole32 gdi32 user32 msimg32 advapi32 winmm)
+    target_link_libraries(gestor_gui PRIVATE gdiplus comctl32 comdlg32 shell32 ole32 gdi32 user32 msimg32 advapi32 winmm winhttp bcrypt ws2_32)
 endif()
 
 foreach(destino gestor_asignaturas gestor_gui)

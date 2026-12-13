@@ -86,7 +86,8 @@ enum Accion {
     // volver a la ventana principal (cerrar con la X cierra todo Universalis)
     A_VOLVER_PANEL,
     // musica: pestañas (ambientes / Spotify) y conector de Spotify
-    A_MUSICA_PESTANA, A_SP_CONECTAR, A_SP_LISTA, A_SP_CONTROL, A_SP_ENLACE
+    A_MUSICA_PESTANA, A_SP_CONECTAR, A_SP_LISTA, A_SP_CONTROL, A_SP_ENLACE, A_SP_CUENTA, A_SP_DESCONECTAR,
+    A_SP_VOLUMEN
 };
 
 struct Zona {
@@ -268,6 +269,7 @@ struct Estado {
     bool completaAntesDeEnfoque = false;  // ya estaba en pantalla completa al entrar
     bool panelMusica = false;
     bool musicaSpotify = false;  // el panel de musica muestra la pestaña de Spotify
+    int spotifyLista = -1;       // lista de Spotify elegida desde el panel (para marcarla)
     ULONGLONG movido = 0;                 // ultimo movimiento del raton (la capsula se atenua sola)
 
     // Paleta de comandos (Ctrl+K): ir a cualquier pantalla, tema o accion escribiendo

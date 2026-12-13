@@ -126,18 +126,20 @@ int pintarChipEnfoque(Estado* s, HDC dc, int derecha, int alto) {
 // ------------------------------------------------------------ panel de musica
 
 // Pestaña de Spotify del panel de musica: conexion, lo que suena con sus controles y
-// listas para estudiar. Devuelve el alto que ocupa (para el tamaño del panel).
+// listas para estudiar. altoSpotify da el alto que ocupa (para el tamaño del panel).
 int altoSpotify(Estado* s) {
     spotify::Estado sp = spotify::estado();
     int filas = ((int)spotify::listas().size() + 1) / 2;
-    return E(s, 58) + E(s, 86) + (sp.abierto ? E(s, 78) : 0) + E(s, 30) + filas * E(s, 58) + E(s, 70);
+    bool fila = sp.abierto || sp.cuenta;
+    return E(s, 58) + E(s, 82) + E(s, 42) + (fila ? E(s, 78) + (sp.cuenta ? E(s, 44) : 0) : 0) + E(s, 26) +
+           filas * E(s, 58) + E(s, 10) + E(s, 36) + E(s, 18);
 }
 
 void pintarSpotify(Estado* s, HDC dc, int x, int y, int w) {
     const gui::Tema& tm = gui::tema();
     spotify::Estado sp = spotify::estado();
     int fy = y + E(s, 58);
-    // --- Conexion
+    // --- Conexion con la app
     RECT tarjeta = rect(x + E(s, 14), fy, w - E(s, 28), E(s, 74));
     redondeado(dc, tarjeta, E(s, 14), mezcla(tm.panel, VERDE_SPOTIFY, tm.oscuro ? 0.10 : 0.07),
                mezcla(tm.borde, VERDE_SPOTIFY, 0.35));
@@ -145,8 +147,17 @@ void pintarSpotify(Estado* s, HDC dc, int x, int y, int w) {
     logoSpotify(dc, tarjeta.left + E(s, 34), cy, E(s, 18));
     std::wstring estado;
     COLORREF punto = tm.textoSuave;
-    if (sp.abierto) {
+    if (sp.cuenta && !sp.dispositivo.empty()) {
+        estado = L"Cuenta conectada · suena en " + sp.dispositivo;
+        punto = VERDE_SPOTIFY;
+    } else if (sp.cuenta) {
+        estado = L"Cuenta conectada";
+        punto = VERDE_SPOTIFY;
+    } else if (sp.abierto) {
         estado = L"Conectado a la app de Spotify";
+        punto = VERDE_SPOTIFY;
+    } else if (sp.abriendo) {
+        estado = L"Abriendo Spotify…";
         punto = VERDE_SPOTIFY;
     } else if (sp.instalado) {
         estado = L"Spotify está instalado: pulsa «Conectar» para abrirlo";
@@ -155,27 +166,55 @@ void pintarSpotify(Estado* s, HDC dc, int x, int y, int w) {
     }
     texto(dc, s->f.negrita, tm.texto, L"Spotify", rect(tarjeta.left + E(s, 64), tarjeta.top + E(s, 13), E(s, 200), E(s, 24)),
           DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-    circulo(dc, tarjeta.left + E(s, 68), tarjeta.top + E(s, 48), E(s, 4), punto);
+    if (sp.abriendo) spinner(s, dc, tarjeta.left + E(s, 68), tarjeta.top + E(s, 48), E(s, 5));
+    else circulo(dc, tarjeta.left + E(s, 68), tarjeta.top + E(s, 48), E(s, 4), punto);
     int bw = E(s, 150);
     texto(dc, s->f.mini, tm.textoSuave, estado,
           rect(tarjeta.left + E(s, 78), tarjeta.top + E(s, 38), tarjeta.right - tarjeta.left - E(s, 78) - bw - E(s, 20), E(s, 20)),
           DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     boton(s, dc, rect(tarjeta.right - bw - E(s, 14), cy - E(s, 18), bw, E(s, 36)), sp.abierto ? L"Abrir Spotify" : L"Conectar",
           A_SP_CONECTAR, 0, sp.abierto ? SECUNDARIO : PRIMARIO);
-    fy = tarjeta.bottom + E(s, 12);
+    fy = tarjeta.bottom + E(s, 8);
+
+    // --- Cuenta (API): que las listas suenen solas
+    {
+        RECT r = rect(x + E(s, 22), fy, w - E(s, 44), E(s, 36));
+        std::wstring t;
+        COLORREF c = tm.textoSuave;
+        if (sp.conectando) {
+            t = L"Esperando a que aceptes en el navegador…";
+            spinner(s, dc, r.left + E(s, 8), (r.top + r.bottom) / 2, E(s, 6));
+        } else if (!sp.errorCuenta.empty()) {
+            t = sp.errorCuenta;
+            c = tm.mal;
+        } else if (sp.cuenta) {
+            t = L"Las listas suenan al pulsarlas";
+        } else {
+            t = L"Con tu cuenta Premium, las listas suenan solas";
+        }
+        int bw2 = E(s, sp.cuenta ? 120 : 170);
+        int tx = r.left + (sp.conectando ? E(s, 22) : 0);
+        texto(dc, s->f.mini, c, t, rect(tx, r.top, r.right - tx - bw2 - E(s, 10), r.bottom - r.top),
+              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        if (!sp.conectando)
+            boton(s, dc, rect(r.right - bw2, r.top + E(s, 2), bw2, E(s, 32)), sp.cuenta ? L"Desconectar" : L"Conectar mi cuenta",
+                  sp.cuenta ? A_SP_DESCONECTAR : A_SP_CUENTA, 0, FANTASMA);
+        fy += E(s, 42);
+    }
 
     // --- Lo que suena y controles
-    if (sp.abierto) {
-        RECT fila = rect(x + E(s, 14), fy, w - E(s, 28), E(s, 66));
+    if (sp.abierto || sp.cuenta) {
+        RECT fila = rect(x + E(s, 14), fy, w - E(s, 28), E(s, 66) + (sp.cuenta ? E(s, 44) : 0));
         redondeado(dc, fila, E(s, 14), tm.panelAlt);
-        int fcy = (fila.top + fila.bottom) / 2;
+        int fcy = fila.top + E(s, 33);
         circulo(dc, fila.left + E(s, 30), fcy, E(s, 17), mezcla(tm.panelAlt, VERDE_SPOTIFY, sp.sonando ? 0.9 : 0.25));
         if (sp.sonando) ecualizador(s, dc, fila.left + E(s, 30), fcy, E(s, 14), RGB(255, 255, 255));
         else nota(s, dc, fila.left + E(s, 30), fcy, E(s, 14), VERDE_SPOTIFY);
         int controles = 3 * E(s, 40) + 2 * E(s, 6);
         int tx = fila.left + E(s, 58), tw = fila.right - tx - controles - E(s, 24);
-        std::wstring titulo = sp.sonando ? (sp.cancion.empty() ? L"Sonando" : sp.cancion) : L"En pausa";
-        std::wstring sub = sp.sonando ? sp.artista : L"Pulsa reproducir o elige una lista";
+        std::wstring titulo = sp.cancion.empty() ? (sp.sonando ? L"Sonando" : L"En pausa") : sp.cancion;
+        std::wstring sub = sp.artista.empty() ? (sp.sonando ? L"" : L"Pulsa reproducir o elige una lista")
+                                              : sp.artista + (sp.sonando ? L"" : L"  ·  en pausa");
         texto(dc, s->f.negrita, tm.texto, titulo, rect(tx, fila.top + E(s, 11), tw, E(s, 24)),
               DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
         texto(dc, s->f.mini, tm.textoSuave, sub, rect(tx, fila.top + E(s, 35), tw, E(s, 20)),
@@ -185,6 +224,7 @@ void pintarSpotify(Estado* s, HDC dc, int x, int y, int w) {
             int ccx = bx + k * E(s, 46) + E(s, 20);
             bool principal = k == 1, h = encima(s, A_SP_CONTROL, k);
             int radio = principal ? E(s, 20) : E(s, 17);
+            if (h) radio += E(s, 1);  // crece un poco bajo el raton
             COLORREF fondo = principal ? (h ? mezcla(VERDE_SPOTIFY, RGB(255, 255, 255), 0.15) : VERDE_SPOTIFY)
                                        : (h ? mezcla(tm.panelAlt, tm.texto, 0.12) : mezcla(tm.panelAlt, tm.texto, 0.05));
             circulo(dc, ccx, fcy, radio, fondo);
@@ -206,24 +246,58 @@ void pintarSpotify(Estado* s, HDC dc, int x, int y, int w) {
             }
             zona(s, rect(ccx - radio, fcy - radio, 2 * radio, 2 * radio), A_SP_CONTROL, k);
         }
+        // Volumen de Spotify (solo con la cuenta: sin ella no se puede tocar)
+        if (sp.cuenta) {
+            int vy = fila.top + E(s, 66);
+            texto(dc, s->f.peque, tm.textoSuave, L"Volumen", rect(fila.left + E(s, 16), vy, E(s, 80), E(s, 34)),
+                  DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            int vx = fila.left + E(s, 96);
+            int elegido = -1;
+            if (sp.volumen >= 0) {
+                elegido = 0;
+                for (int k = 0; k < 5; ++k)
+                    if (std::abs(VOLUMENES[k] - sp.volumen) < std::abs(VOLUMENES[elegido] - sp.volumen)) elegido = k;
+            }
+            for (int k = 0; k < 5; ++k) {
+                int bh = E(s, 8) + k * E(s, 4);
+                RECT b = rect(vx + k * E(s, 34), vy + E(s, 26) - bh, E(s, 24), bh);
+                bool h = encima(s, A_SP_VOLUMEN, k);
+                redondeado(dc, b, E(s, 3), k <= elegido ? VERDE_SPOTIFY : h ? mezcla(tm.borde, VERDE_SPOTIFY, 0.5) : tm.borde);
+                zona(s, rect(vx + k * E(s, 34) - E(s, 4), vy, E(s, 32), E(s, 34)), A_SP_VOLUMEN, k);
+            }
+            texto(dc, s->f.peque, tm.textoSuave, sp.volumen >= 0 ? std::to_wstring(sp.volumen) + L" %" : L"—",
+                  rect(vx + 5 * E(s, 34), vy, E(s, 60), E(s, 34)), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        }
         fy = fila.bottom + E(s, 12);
     }
 
     // --- Listas para estudiar
-    texto(dc, s->f.mini, tm.textoSuave, L"LISTAS PARA ESTUDIAR", rect(x + E(s, 22), fy, w - E(s, 44), E(s, 20)),
-          DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    texto(dc, s->f.mini, tm.textoSuave, sp.cuenta ? L"LISTAS PARA ESTUDIAR  ·  SUENAN AL PULSARLAS" : L"LISTAS PARA ESTUDIAR",
+          rect(x + E(s, 22), fy, w - E(s, 44), E(s, 20)), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     fy += E(s, 26);
     int colW = (w - E(s, 28)) / 2;
     const std::vector<spotify::Lista>& ls = spotify::listas();
     for (std::size_t i = 0; i < ls.size(); ++i) {
         RECT r = rect(x + E(s, 14) + (int)(i % 2) * colW, fy + (int)(i / 2) * E(s, 58), colW - E(s, 4), E(s, 54));
         bool h = encima(s, A_SP_LISTA, (int)i);
-        if (h) redondeado(dc, r, E(s, 12), tm.panelAlt);
+        bool suena = sp.sonando && s->spotifyLista == (int)i;
+        if (suena) redondeado(dc, r, E(s, 12), mezcla(tm.panel, VERDE_SPOTIFY, tm.oscuro ? 0.16 : 0.12));
+        else if (h) redondeado(dc, r, E(s, 12), tm.panelAlt);
         int ccx = r.left + E(s, 24), ccy = (r.top + r.bottom) / 2;
         redondeado(dc, rect(ccx - E(s, 15), ccy - E(s, 15), E(s, 30), E(s, 30)), E(s, 7),
-                   mezcla(tm.panel, VERDE_SPOTIFY, h ? 0.55 : 0.22));
-        nota(s, dc, ccx, ccy, E(s, 13), h ? RGB(18, 18, 18) : VERDE_SPOTIFY);
-        texto(dc, s->f.texto, tm.texto, ls[i].nombre, rect(ccx + E(s, 26), r.top + E(s, 7), r.right - ccx - E(s, 34), E(s, 22)),
+                   mezcla(tm.panel, VERDE_SPOTIFY, h || suena ? 0.85 : 0.22));
+        if (suena) ecualizador(s, dc, ccx, ccy, E(s, 13), RGB(18, 18, 18));
+        else if (h) {  // al pasar por encima, el triangulo de reproducir
+            int k5 = E(s, 5);
+            float g = std::max(1.5f, (float)E(s, 2));
+            linea(dc, (float)ccx - k5 * 0.6f, (float)ccy - k5, (float)ccx - k5 * 0.6f, (float)ccy + k5, RGB(18, 18, 18), g);
+            linea(dc, (float)ccx - k5 * 0.6f, (float)ccy - k5, (float)ccx + k5, (float)ccy, RGB(18, 18, 18), g);
+            linea(dc, (float)ccx - k5 * 0.6f, (float)ccy + k5, (float)ccx + k5, (float)ccy, RGB(18, 18, 18), g);
+        } else {
+            nota(s, dc, ccx, ccy, E(s, 13), VERDE_SPOTIFY);
+        }
+        texto(dc, suena ? s->f.negrita : s->f.texto, tm.texto, ls[i].nombre,
+              rect(ccx + E(s, 26), r.top + E(s, 7), r.right - ccx - E(s, 34), E(s, 22)),
               DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
         texto(dc, s->f.mini, tm.textoSuave, ls[i].descripcion, rect(ccx + E(s, 26), r.top + E(s, 29), r.right - ccx - E(s, 34), E(s, 18)),
               DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
@@ -238,6 +312,39 @@ void pintarSpotify(Estado* s, HDC dc, int x, int y, int w) {
     texto(dc, s->f.mini, tm.textoSuave,
           hayEnlace ? L"Hay un enlace de Spotify en el portapapeles" : L"En Spotify: Compartir › Copiar enlace, y pulsa aquí",
           rect(x + E(s, 30) + bw2, fy, w - bw2 - E(s, 50), E(s, 36)), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+}
+
+// Cuadro para conectar la cuenta de Spotify (API web): pasos y Client ID.
+void abrirPanelDesarrolladores(HWND padre) { gui::abrirEnSistema(padre, L"https://developer.spotify.com/dashboard"); }
+void copiarRedireccion(HWND padre) {
+    std::wstring t = spotify::kRedireccion;
+    if (!OpenClipboard(padre)) return;
+    EmptyClipboard();
+    HGLOBAL g = GlobalAlloc(GMEM_MOVEABLE, (t.size() + 1) * sizeof(wchar_t));
+    if (g) {
+        memcpy(GlobalLock(g), t.c_str(), (t.size() + 1) * sizeof(wchar_t));
+        GlobalUnlock(g);
+        SetClipboardData(CF_UNICODETEXT, g);
+    }
+    CloseClipboard();
+}
+
+bool pedirCuentaSpotify(Estado* s) {
+    std::vector<gui::Campo> campos;
+    gui::Campo a(L"1.  Abrir el panel de desarrolladores de Spotify", L"", gui::Campo::Accion);
+    a.accion = abrirPanelDesarrolladores;
+    campos.push_back(a);
+    gui::Campo b(L"2.  Copiar la Redirect URI  (http://127.0.0.1:8888/callback)", L"", gui::Campo::Accion);
+    b.accion = copiarRedireccion;
+    campos.push_back(b);
+    campos.push_back(gui::Campo(L"3.  Client ID de tu app", spotify::clienteGuardado()));
+    gui::pistaDelUltimo(campos, L"32 letras y números", L"Está en la página de la app, en «Basic Information»");
+    if (!gui::formulario(s->ventana, L"Conectar tu cuenta de Spotify", campos,
+                         L"Solo una vez: en el panel pulsa «Create app» (nombre Universalis), pega la Redirect URI y marca "
+                         L"«Web API». Copia aquí su Client ID y acepta en el navegador.",
+                         gui::ICONO_ESTRELLA))
+        return false;
+    return spotify::conectarCuenta(s->ventana, campos[2].valor);
 }
 
 void pintarPanelMusica(Estado* s, HDC dc, RECT cliente) {
@@ -634,12 +741,30 @@ bool enfoqueAccion(Estado* s, int accion, int dato) {
             if (!spotify::conectar(s->ventana)) aviso(s, L"No se ha podido abrir Spotify.");
             SetTimer(s->ventana, TIMER_ANIMACION, 110, NULL);  // para ver cuando se conecta
             break;
-        case A_SP_LISTA:
+        case A_SP_LISTA: {
             musica::parar();  // que no se mezcle con los ambientes del programa
-            if (spotify::abrirLista(s->ventana, (std::size_t)std::max(0, dato)))
-                aviso(s, std::wstring(L"Abierta en Spotify: ") + spotify::listas()[(std::size_t)std::max(0, dato)].nombre +
-                             L". Dale a reproducir.");
-            else aviso(s, L"No se ha podido abrir Spotify.");
+            std::size_t k = (std::size_t)std::max(0, dato);
+            bool cuenta = spotify::estado().cuenta;
+            if (spotify::abrirLista(s->ventana, k)) {
+                s->spotifyLista = cuenta ? (int)k : -1;  // sin cuenta no se sabe si de verdad suena esa
+                aviso(s, cuenta ? std::wstring(L"Sonando en Spotify: ") + spotify::listas()[k].nombre
+                                : std::wstring(L"Abierta en Spotify: ") + spotify::listas()[k].nombre +
+                                      L". Dale a reproducir (o conecta tu cuenta para que suene sola).");
+            } else {
+                aviso(s, L"No se ha podido abrir Spotify.");
+            }
+            break;
+        }
+        case A_SP_CUENTA:
+            if (!pedirCuentaSpotify(s)) break;
+            aviso(s, L"Acepta el permiso en el navegador que se ha abierto.");
+            break;
+        case A_SP_DESCONECTAR:
+            spotify::desconectarCuenta();
+            aviso(s, L"Cuenta de Spotify desconectada.");
+            break;
+        case A_SP_VOLUMEN:
+            if (dato >= 0) spotify::ponerVolumen(VOLUMENES[std::min(4, dato)]);
             break;
         case A_SP_CONTROL:
             if (dato == 1) {
@@ -656,6 +781,7 @@ bool enfoqueAccion(Estado* s, int accion, int dato) {
             if (enlace.empty()) aviso(s, L"Copia antes en Spotify el enlace de una lista, un álbum o una canción.");
             else {
                 musica::parar();
+                s->spotifyLista = -1;
                 if (!spotify::abrirEnlace(s->ventana, enlace)) aviso(s, L"No se ha podido abrir ese enlace.");
             }
             break;
