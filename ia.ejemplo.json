@@ -1,13 +1,5 @@
 {
-  "proveedor": "openai",
-  "nombre": "LM Studio",
-  "url": "http://127.0.0.1:1234/v1",
-  "clave": "",
-  "modelo": "",
-  "modelos": [],
-  "json": "esquema",
-  "max_tokens": true,
-  "razonamiento": "",
-  "cabeceras": {},
-  "tiempo": 240
+  "proveedor": "gemini",
+  "clave": "pega-aqui-tu-clave-de-google-ai-studio",
+  "modelo": "gemini-2.5-flash"
 }

@@ -187,6 +187,7 @@ struct Campo {
     void (*accion)(HWND) = NULL;  // solo para Tipo::Accion
     std::wstring pista;   // ejemplo en gris dentro del campo vacio («Ej.: SOA»)
     std::wstring ayuda;   // explicacion corta bajo la etiqueta
+    bool opcional = false; // Numero: se puede dejar vacio (valor "")
 
     Campo() = default;
     Campo(std::wstring et, std::wstring val, Tipo t = Texto)

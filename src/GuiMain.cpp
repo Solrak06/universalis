@@ -6,6 +6,7 @@
 #include "GuiAgenda.hpp"
 #include "GuiAjustes.hpp"
 #include "GuiProfesor.hpp"
+#include "GuiNav.hpp"
 #include <shellapi.h>
 #include <gdiplus.h>
 
@@ -60,6 +61,7 @@ enum Controles {
     ID_BTN_AJUSTES,
     ID_BTN_PROFESOR,
     ID_BTN_GUIA,
+    ID_NAV,
 
     // acciones sin boton propio (atajos de teclado)
     ID_ACC_GUARDAR = 1200,
@@ -172,6 +174,7 @@ HWND g_tituloApp = NULL;
 HWND g_subtituloApp = NULL;
 HWND g_profesor = NULL;
 HWND g_guia = NULL;
+HWND g_nav = NULL;  // barra de navegacion de arriba (sustituye a los botones sueltos)
 HWND g_infoDia = NULL;
 HWND g_pieIzq = NULL;
 HWND g_pieDer = NULL;
@@ -222,6 +225,14 @@ HFONT fuenteEnorme() {
 
 std::wstring num(double valor, int decimales = 2) {
     return gui::aW(formatearNota(valor, decimales));
+}
+
+// Color de la nota acumulada: verde si ya llega al 5; si la asignatura esta entera
+// evaluada, el de su nivel; mientras tanto, el texto normal (no es un suspenso).
+COLORREF colorAcumulado(const Asignatura& a) {
+    const double acum = a.notaAcumulada();
+    if (acum >= 5.0 || a.ponderacionEvaluada() >= 99.99) return gui::colorDeNota(acum);
+    return gui::tema().texto;
 }
 
 std::wstring textoCuentaAtras(long dias) {
@@ -336,7 +347,7 @@ void pintarResumen(HWND h, HDC destino) {
         const wchar_t* pasos[] = {
             L"Crea tus asignaturas con «Nueva asignatura» (abajo a la izquierda).",
             L"Añade sus pruebas con «Nueva prueba»: fecha y cuánto pesan en la nota.",
-            L"Cuando sepas una nota, «Poner nota»: la media se calcula sola."};
+            L"Cuando sepas una nota, «Poner nota»: lo acumulado se calcula solo."};
         if (!g_curso.asignaturas.empty())
             pasos[0] = L"Pulsa una asignatura de la lista de la izquierda para ver aquí su ficha.";
         int y = s(74);
@@ -423,13 +434,13 @@ void pintarResumen(HWND h, HDC destino) {
     rm.top = y;
     rm.bottom = y + s(20);
     SetTextColor(dc, t.textoSuave);
-    DrawTextW(dc, L"Media actual", -1, &rm, DT_RIGHT | DT_SINGLELINE);
+    DrawTextW(dc, L"Llevas acumulado", -1, &rm, DT_RIGHT | DT_SINGLELINE);
     rm.top = y + s(16);
     rm.bottom = y + s(62);
     SelectObject(dc, fuenteEnorme());
     if (a->tieneNotas()) {
-        SetTextColor(dc, gui::colorDeNota(a->notaMediaActual()));
-        DrawTextW(dc, num(a->notaMediaActual()).c_str(), -1, &rm,
+        SetTextColor(dc, colorAcumulado(*a));
+        DrawTextW(dc, num(a->notaAcumulada()).c_str(), -1, &rm,
                   DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
     } else {
         SetTextColor(dc, gui::mezclar(t.textoSuave, t.panel, 0.2));
@@ -439,15 +450,19 @@ void pintarResumen(HWND h, HDC destino) {
 
     SelectObject(dc, gui::fuenteInterfaz());
     if (a->tieneNotas()) {
-        const int nivel = nivelDeNota(a->notaMediaActual());
-        std::wstring etiqueta = gui::aW(calificacionDeNivel(nivel));
+        // Con todo evaluado (o el 5 ya asegurado), la calificacion; si no, cuanto queda en juego.
+        const bool cerrada = a->ponderacionEvaluada() >= 99.99 || a->notaAcumulada() >= 5.0;
+        const int nivel = nivelDeNota(a->notaAcumulada());
+        const double enJuego = std::max(0.0, 100.0 - a->ponderacionEvaluada()) / 10.0;
+        std::wstring etiqueta = cerrada ? gui::aW(calificacionDeNivel(nivel))
+                                        : L"Quedan " + num(enJuego, 1) + L" en juego";
         HGDIOBJ fmedida = SelectObject(dc, gui::fuenteNegrita());
         SIZE medida;
         ZeroMemory(&medida, sizeof(medida));
         GetTextExtentPoint32W(dc, etiqueta.c_str(), (int)etiqueta.size(), &medida);
         SelectObject(dc, fmedida);
         gui::pastilla(dc, cliente.right - pad - (medida.cx + 22), y + s(82), s(24), etiqueta,
-                      gui::colorDeNivel(nivel));
+                      cerrada ? gui::colorDeNivel(nivel) : t.acento);
     }
 
     // --- aviso de prueba cercana
@@ -508,8 +523,8 @@ void pintarResumen(HWND h, HDC destino) {
                                gui::mezclar(t.panel, t.borde, 0.8));
 
     std::wstring pie = L"Evaluado " + num(a->ponderacionEvaluada(), 0) + L" % de " +
-                       num(a->ponderacionTotal(), 0) + L" %      ·      Nota acumulada " +
-                       num(a->notaAcumulada()) + L" / 10      ·      " +
+                       num(a->ponderacionTotal(), 0) + L" %      ·      " +
+                       (a->tieneNotas() ? L"Media de lo evaluado " + num(a->notaMediaActual()) + L"      ·      " : L"") +
                        std::to_wstring((int)a->examenes.size()) + ((int)a->examenes.size() == 1 ? L" prueba" : L" pruebas");
     RECT rp;
     rp.left = pad;
@@ -556,10 +571,20 @@ void registrarClaseResumen() {
 
 // ------------------------------------------------------------------ refresco
 
+void colocarControles(HWND ventana);
+
 void actualizarBotones() {
     bool hayAsignatura = (asignaturaActual() != NULL);
     bool hayPrueba = (examenActual() != NULL);
     EnableWindow(g_profesor, hayAsignatura);
+    if (g_nav) {
+        nav::habilitar(g_nav, ID_BTN_PROFESOR, hayAsignatura);
+        RECT antes;
+        GetClientRect(g_nav, &antes);
+        nav::ponerTexto(g_nav, ID_BTN_PROFESOR,
+                        hayAsignatura ? L"Estudiar " + gui::aW(asignaturaActual()->codigo) : std::wstring(L"Estudiar"));
+        if (nav::anchoIdeal(g_nav) != antes.right) colocarControles(GetParent(g_nav));  // el texto ha cambiado de ancho
+    }
     if (g_botones.size() < 15) return;
     for (int i = 4; i <= 9; ++i) EnableWindow(g_botones[(std::size_t)i], hayAsignatura);
     EnableWindow(g_botones[10], hayAsignatura);
@@ -568,8 +593,8 @@ void actualizarBotones() {
 
 void refrescarPie() {
     const double media = g_curso.mediaExpediente();
-    std::wstring izq = L"Media del expediente:  " + num(media) + L" / 10";
-    if (g_curso.creditosConNota() > 0) izq += L"   ·   " + gui::aW(calificacionDeNota(media));
+    // Lo que llevan acumulado las asignaturas con alguna nota, ponderado por creditos
+    std::wstring izq = L"Acumulado del expediente:  " + num(media) + L" / 10";
 
     double m1 = mediaDeCuatrimestre(g_curso, 1);
     double m2 = mediaDeCuatrimestre(g_curso, 2);
@@ -795,7 +820,7 @@ void rellenarLista(HWND lista, int cuatri) {
 
         int fila = gui::anadirFila(lista, gui::aW(a.diasClase), (LPARAM)i);
         gui::ponerTexto(lista, fila, 1, gui::aW(a.nombre));
-        gui::ponerTexto(lista, fila, 2, a.tieneNotas() ? num(a.notaMediaActual()) : L"--");
+        gui::ponerTexto(lista, fila, 2, a.tieneNotas() ? num(a.notaAcumulada()) : L"--");
         g_listaDeAsignatura[i] = lista;
         g_filaDeAsignatura[i] = fila;
     }
@@ -972,10 +997,9 @@ bool pedirDatosExamen(const std::wstring& titulo, Examen& e, bool esNuevo) {
     gui::pistaDelUltimo(campos, L"Ej.: 25", L"Entre todas las pruebas deberían sumar 100");
     campos.push_back(gui::Campo(L"Qué entra / notas", gui::aW(e.apuntes)));
     gui::pistaDelUltimo(campos, L"Ej.: temas 1 a 4, con apuntes");
-    campos.push_back(
-        gui::Campo(L"Ya tengo la nota", e.calificado ? L"1" : L"0", gui::Campo::Casilla));
-    campos.push_back(gui::Campo(L"Nota (0-10)", num(e.nota), gui::Campo::Numero, 0, 10));
-    gui::pistaDelUltimo(campos, L"", L"Solo cuenta si marcas «Ya tengo la nota»");
+    campos.push_back(gui::Campo(L"Nota (0-10)", e.calificado ? num(e.nota) : L"", gui::Campo::Numero, 0, 10));
+    campos.back().opcional = true;
+    gui::pistaDelUltimo(campos, L"Vacía si aún no la sabes", L"Bórrala para dejar la prueba sin nota");
 
     Asignatura* a = asignaturaActual();
     std::wstring sub = L"Un examen, práctica o entrega. Saldrá en el calendario y en la agenda.";
@@ -993,8 +1017,8 @@ bool pedirDatosExamen(const std::wstring& titulo, Examen& e, bool esNuevo) {
     e.fecha.hora = -1;
     e.ponderacion = wcstod(campos[2].valor.c_str(), NULL);
     e.apuntes = gui::aUtf8(campos[3].valor);
-    e.calificado = (campos[4].valor == L"1");
-    e.nota = wcstod(campos[5].valor.c_str(), NULL);
+    e.calificado = !campos[4].valor.empty();
+    e.nota = e.calificado ? wcstod(campos[4].valor.c_str(), NULL) : 0.0;
     return true;
 }
 
@@ -1063,17 +1087,18 @@ void accionPonerNota() {
         return;
     }
     std::vector<gui::Campo> campos;
-    campos.push_back(gui::Campo(L"Nota obtenida (0-10)", num(e->calificado ? e->nota : 5.0),
+    campos.push_back(gui::Campo(L"Nota obtenida (0-10)", e->calificado ? num(e->nota) : L"",
                                 gui::Campo::Numero, 0, 10));
-    gui::pistaDelUltimo(campos, L"Ej.: 7,5", L"Se admiten decimales con coma o punto");
+    campos.back().opcional = true;
+    gui::pistaDelUltimo(campos, L"Ej.: 7,5", L"Déjala vacía para quitar la nota");
     if (!gui::formulario(g_principal, gui::aW(e->nombre) + L" · poner nota", campos,
                          L"Esta prueba vale un " + num(e->ponderacion, 0) +
                              L" % de " + gui::aW(a->codigo) + L". Al guardar se recalcula la media.",
                          gui::ICONO_ESTRELLA))
         return;
 
-    e->nota = wcstod(campos[0].valor.c_str(), NULL);
-    e->calificado = true;
+    e->calificado = !campos[0].valor.empty();
+    e->nota = e->calificado ? wcstod(campos[0].valor.c_str(), NULL) : 0.0;
     guardar();
     refrescarAsignaturas(g_indiceSel);
 }
@@ -1173,7 +1198,7 @@ void mostrarAtajos(HWND ventana) {
                 L"F2               Editar asignatura\r\n"
                 L"Ctrl + P     Nueva prueba\r\n"
                 L"F3               Editar prueba\r\n"
-                L"Espacio      Poner nota / marcar pendiente\r\n"
+                L"Espacio      Poner o quitar la nota\r\n"
                 L"Supr            Borrar la prueba elegida\r\n"
                 L"Ctrl + E     Exportar informe HTML\r\n"
                 L"Ctrl + T     Tema claro / oscuro\r\n"
@@ -1210,11 +1235,11 @@ const PasoGuia* pasosGuia(int& n) {
          L"carpeta donde guardar sus apuntes."},
         {L"notas", gui::ICONO_NOTAS, RGB(45, 212, 191), L"2.  Pruebas y notas  ·  centro",
          L"Añade exámenes, prácticas y entregas con «Nueva prueba» indicando cuánto pesan. Cuando tengas la nota, "
-         L"«Poner nota»: la media y lo que te falta se calculan solos."},
+         L"«Poner nota»: la nota acumulada y lo que te falta se calculan solos."},
         {L"calendario", gui::ICONO_CALENDARIO, RGB(251, 146, 60), L"3.  Calendario y agenda  ·  derecha",
          L"Los días con pruebas salen marcados del color de su asignatura. Pulsa un día para ver debajo sus "
          L"pruebas y clases."},
-        {L"estudiar", gui::ICONO_BIRRETE, RGB(167, 139, 250), L"4.  Estudiar con el Profesor  ·  botón de arriba",
+        {L"estudiar", gui::ICONO_BIRRETE, RGB(167, 139, 250), L"4.  Estudiar con el Profesor  ·  barra de arriba",
          L"Elige una asignatura y ábrelo: prepara tests, tarjetas y resúmenes a partir de los apuntes de su "
          L"carpeta Temario, y te propone un plan para cada día."},
     };
@@ -1478,7 +1503,7 @@ void accionDiaElegido() {
 void prepararListaAsignaturas(HWND lista) {
     gui::columna(lista, 0, L"Día", gui::escalar(46));  // la letra del día de clase: deja más sitio al nombre
     gui::columna(lista, 1, L"Asignatura", gui::escalar(194));
-    gui::columna(lista, 2, L"Media", gui::escalar(68));
+    gui::columna(lista, 2, L"Nota", gui::escalar(68));
     gui::alturaFilasLista(lista, gui::escalar(38));
 }
 
@@ -1555,6 +1580,24 @@ void crearControles(HWND ventana) {
                                          L"Tests, tarjetas, resúmenes y dudas sobre la asignatura elegida, "
                                          L"preparados a partir de tus apuntes");
     gui::botonEnBarra(g_profesor);
+
+    // Barra de navegacion: las partes del programa en una capsula. Los botones de antes
+    // siguen creados (mismos ids y atajos), pero ocultos.
+    g_nav = nav::crear(ventana, ID_NAV);
+    std::vector<nav::Opcion> opciones(5);
+    opciones[0].id = ID_BTN_PROFESOR; opciones[0].icono = gui::ICONO_BIRRETE; opciones[0].texto = L"Estudiar";
+    opciones[0].destacada = true;
+    opciones[0].ayuda = L"Abre el Profesor de la asignatura elegida: tests, tarjetas, resúmenes y dudas con tus apuntes";
+    opciones[1].id = ID_BTN_EXPORTAR; opciones[1].icono = gui::ICONO_EXPORTAR; opciones[1].texto = L"Informe";
+    opciones[1].ayuda = L"Crea una página con todas tus notas para verla o imprimirla  (Ctrl+E)";
+    opciones[2].id = ID_BTN_AJUSTES; opciones[2].icono = gui::ICONO_AJUSTES; opciones[2].texto = L"Ajustes";
+    opciones[2].ayuda = L"Colores, letra, nota objetivo, avisos y copias de seguridad";
+    opciones[3].id = ID_BTN_GUIA; opciones[3].icono = gui::ICONO_AYUDA; opciones[3].texto = L"Ayuda";
+    opciones[3].ayuda = L"Guía rápida: qué es cada parte de la ventana  (F1)";
+    opciones[4].id = ID_BTN_TEMA; opciones[4].icono = gui::ICONO_TEMA;
+    opciones[4].ayuda = L"Cambiar entre tema claro y oscuro  (Ctrl+T)";
+    nav::ponerOpciones(g_nav, opciones);
+    for (HWND viejo : {g_botones[0], g_botones[1], g_botones[2], g_guia, g_profesor}) ShowWindow(viejo, SW_HIDE);
     gui::aplicarFuente(ventana);
     SendMessageW(g_tituloApp, WM_SETFONT, (WPARAM)gui::fuenteTitulo(), TRUE);
 }
@@ -1598,24 +1641,22 @@ void colocarControles(HWND ventana) {
     const int altoTitulo = ALTO_TITULO();
 
     // ---- barra superior negra
-    colocar(g_tituloApp, margen + gui::escalar(52), gui::escalar(23), gui::escalar(250),
+    colocar(g_tituloApp, margen + gui::escalar(52), gui::escalar(23), gui::escalar(200),
             gui::escalar(28));
-    colocar(g_subtituloApp, margen + gui::escalar(52), gui::escalar(54), gui::escalar(255), gui::escalar(22));
+    colocar(g_subtituloApp, margen + gui::escalar(52), gui::escalar(54), gui::escalar(200), gui::escalar(22));
     // Derecha: herramientas pequenas (solo icono) y, antes, las dos grandes partes del programa.
     const int altoAccion = gui::escalar(40);
     const int yIcono = (altoBarra - altoAccion) / 2;
     const int derecha = ancho - ANCHO_CONTROLES();  // deja sitio a minimizar/maximizar/cerrar
-    HWND iconos[] = {g_botones[0], g_botones[1], g_botones[2], g_guia};
     int x = derecha - margen;
-    for (int i = 3; i >= 0; --i) {
-        x -= altoAccion;
-        colocar(iconos[i], x, yIcono, altoAccion, altoAccion);
-        x -= gui::escalar(6);
+    {
+        const int altoNav = gui::escalar(46);
+        const int anchoNav = nav::anchoIdeal(g_nav);
+        x -= anchoNav;
+        colocar(g_nav, x, (altoBarra - altoNav) / 2, anchoNav, altoNav);
+        SendMessageW(g_nav, WM_SIZE, 0, 0);  // vuelve a medir (cambia el texto o la escala)
     }
-    x -= gui::escalar(14);
-    const int anchoProfesor = gui::escalar(246);
-    x -= anchoProfesor;
-    colocar(g_profesor, x, yIcono, anchoProfesor, altoAccion);
+    (void)yIcono;
     g_finDatosBarra = x - gui::escalar(24);
 
     const int arriba = altoBarra + hueco;
@@ -1770,7 +1811,7 @@ void pintarVentana(HWND ventana, HDC dc) {
     HGDIOBJ fuente = SelectObject(dc, gui::fuenteTitulo());
     DrawTextW(dc, L"U", -1, &marca, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     SelectObject(dc, gui::fuenteInterfaz());
-    RECT estadisticas = {gui::escalar(370), gui::escalar(27), g_finDatosBarra, gui::escalar(50)};  // hasta el Profesor
+    RECT estadisticas = {gui::escalar(300), gui::escalar(27), g_finDatosBarra, gui::escalar(50)};  // hasta la barra de navegacion
     SetTextColor(dc, RGB(235, 241, 250));
     // Pruebas que aun no han llegado y pruebas ya hechas que esperan su nota (estas piden hacer algo).
     int porDelante = 0, esperandoNota = 0;
@@ -2016,7 +2057,7 @@ LRESULT dibujoPersonalizadoAsignaturas(LPARAM lp) {
 
     long dias = diasHastaProximaPrueba(a);
     COLORREF color = cd->iSubItem == 0 ? gui::tema().textoSuave : gui::tema().texto;
-    if (cd->iSubItem == 2 && a.tieneNotas()) color = gui::colorDeNota(a.notaMediaActual());
+    if (cd->iSubItem == 2 && a.tieneNotas()) color = colorAcumulado(a);
     return pintarCelda(cd, color, dias >= 0 && dias <= g_curso.ajustes.diasDeAviso, true);
 }
 

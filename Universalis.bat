@@ -1,37 +1,40 @@
 @echo off
 REM ============================================================
-REM  Universalis (version JavaScript / Electron).
-REM  Doble clic para abrirla. Usa los mismos datos que la version
-REM  anterior (carpeta datos\), asi que no se pierde nada.
-REM  Si falta Electron, lo instala una vez con npm (hace falta Node.js).
+REM  Lanzador del Gestor de Asignaturas (version grafica).
+REM  Doble clic: busca el .exe, lo compila si hace falta y lo abre.
+REM  La ventana NO se cierra sola si algo va mal.
 REM ============================================================
 
-title Universalis
+title Gestor de Asignaturas
 cd /d "%~dp0"
 
-set "ELECTRON=%~dp0app\node_modules\electron\dist\electron.exe"
-if exist "%ELECTRON%" goto abrir
+if exist "gestor_gui.exe" goto ejecutar
 
 echo.
-echo  Falta instalar Electron (solo la primera vez). Instalando...
+echo  La version grafica no esta compilada todavia. Lo intento ahora...
 echo.
-where npm >nul 2>nul
-if errorlevel 1 (
-    echo  No encuentro npm. Instala Node.js desde https://nodejs.org y vuelve a abrir este archivo.
-    echo  Mientras tanto puedes usar la version anterior con "Gestor clasico.bat".
-    pause
-    exit /b 1
-)
-pushd "%~dp0app"
-call npm install
-popd
-if not exist "%ELECTRON%" (
+call "%~dp0compilar.bat" auto
+
+if exist "gestor_gui.exe" goto ejecutar
+
+echo.
+echo ============================================================
+echo   No se ha podido compilar la version grafica.
+echo   Lee los mensajes de arriba.
+echo   Alternativas:
+echo     - Abre GestorAsignaturas.cbp en Code::Blocks, elige el
+echo       target "Interfaz grafica" y pulsa F9.
+echo     - Ejecuta diagnostico.bat para ver que falta.
+if exist "gestor_asignaturas.exe" (
     echo.
-    echo  No se ha podido instalar. Lee los mensajes de arriba.
-    pause
-    exit /b 1
+    echo   La version de consola SI esta disponible:
+    echo     ejecuta "Gestor consola.bat"
 )
+echo ============================================================
+echo.
+pause
+exit /b 1
 
-:abrir
-start "" "%ELECTRON%" "%~dp0app"
+:ejecutar
+start "" "%~dp0gestor_gui.exe"
 exit /b 0

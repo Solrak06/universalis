@@ -22,6 +22,7 @@
 
 #include "ProfesorUi.hpp"
 #include "Musica.hpp"
+#include "Spotify.hpp"
 #include "Rutas.hpp"
 
 namespace profesor {
@@ -602,18 +603,71 @@ js::Valor configParaEnviar(Estado* s) {
 bool hayTest(Estado* s) { return s->sesion.contiene("token"); }
 bool testTerminado(Estado* s) { return s->sesion["terminada"].comoBool(); }
 bool iaDisponible(Estado* s) { return s->hola["ia"]["disponible"].comoBool(); }
-bool iaExterna(Estado* s) { return s->hola["ia"]["proveedor"].comoCadena("ollama") != "ollama"; }
+bool iaExterna(Estado*) { return true; }  // la IA siempre es un servicio (Gemini por defecto); ya no hay Ollama
+bool faltaClaveIa(Estado* s) { return s->hola["ia"]["sin_clave"].comoBool(); }
 std::wstring servidorIa(Estado* s) {
     std::wstring n = W(s->hola["ia"]["servidor"]);
-    return n.empty() ? L"Ollama" : n;
+    return n.empty() ? L"Gemini" : n;
+}
+
+namespace {
+void abrirClavesGemini(HWND padre) { gui::abrirEnSistema(padre, L"https://aistudio.google.com/apikey"); }
+
+// Escribe una cadena JSON con sus escapes.
+std::string jsonCadena(const std::string& t) {
+    std::string r = "\"";
+    for (char c : t) {
+        if (c == '"' || c == '\\') { r += '\\'; r += c; }
+        else if ((unsigned char)c < 0x20) continue;
+        else r += c;
+    }
+    return r + "\"";
+}
+}  // namespace
+
+// Pide la clave de Gemini y la guarda en datos/ia.json (el motor la vuelve a leer al conectar).
+bool pedirClaveGemini(Estado* s) {
+    std::vector<gui::Campo> campos;
+    campos.push_back(gui::Campo(L"Clave de la API de Gemini", L""));
+    gui::pistaDelUltimo(campos, L"AIza…", L"Se guarda solo en este ordenador (datos\\ia.json)");
+    gui::Campo enlace(L"Conseguir mi clave en Google AI Studio", L"", gui::Campo::Accion);
+    enlace.accion = abrirClavesGemini;
+    campos.push_back(enlace);
+    campos.push_back(gui::Campo(L"Modelo", L"gemini-2.5-flash"));
+    gui::pistaDelUltimo(campos, L"gemini-2.5-flash", L"Flash: rápido · gemini-2.5-pro: más fino, menos uso gratis");
+    if (!gui::formulario(s->ventana, L"Conectar Gemini", campos,
+                         L"El profesor usará Gemini para los tests, las tarjetas, los resúmenes y las dudas. "
+                         L"Entra en Google AI Studio con tu cuenta de Google, pulsa «Create API key» y pega aquí la clave.",
+                         gui::ICONO_BIRRETE))
+        return false;
+    std::string clave = gui::aUtf8(campos[0].valor), modelo = gui::aUtf8(campos[2].valor);
+    while (!clave.empty() && isspace((unsigned char)clave.back())) clave.pop_back();
+    while (!clave.empty() && isspace((unsigned char)clave.front())) clave.erase(clave.begin());
+    while (!modelo.empty() && isspace((unsigned char)modelo.back())) modelo.pop_back();
+    if (modelo.empty()) modelo = "gemini-2.5-flash";
+    if (clave.empty()) {
+        aviso(s, L"No has pegado ninguna clave.");
+        return false;
+    }
+    std::string ruta = rutas::unir(rutas::unir(rutas::directorioDelEjecutable(), "datos"), "ia.json");
+    std::string json = "{\n  \"proveedor\": \"gemini\",\n  \"clave\": " + jsonCadena(clave) +
+                       ",\n  \"modelo\": " + jsonCadena(modelo) + "\n}\n";
+    FILE* f = _wfopen(gui::aW(ruta).c_str(), L"wb");
+    if (!f) {
+        aviso(s, L"No he podido guardar datos\\ia.json.");
+        return false;
+    }
+    fwrite(json.data(), 1, json.size(), f);
+    fclose(f);
+    return true;
 }
 
 bool exigirIa(Estado* s) {
     if (iaDisponible(s)) return true;
     aviso(s, !s->hola["ia"]["instalado"].comoBool()
                  ? L"Para preguntar al profesor hace falta la IA (" + servidorIa(s) + L"), y no está instalada"
-             : iaExterna(s) ? L"No hay conexión con la IA (" + servidorIa(s) + L"): pulsa «IA sin conexión · Reintentar» arriba"
-                            : std::wstring(L"Para preguntar al profesor hace falta la IA y está apagada: enciéndela con «IA apagada · Iniciar»"));
+             : faltaClaveIa(s) ? std::wstring(L"Para preguntar al profesor hace falta Gemini: pulsa «Conectar Gemini» arriba")
+                               : L"No hay conexión con la IA (" + servidorIa(s) + L"): pulsa «IA sin conexión · Reintentar» arriba");
     // Por si se ha encendido por fuera desde la ultima vez (como mucho una comprobacion cada 10 s)
     static ULONGLONG ultima = 0;
     if (GetTickCount64() - ultima > 10000) {
@@ -1337,8 +1391,9 @@ int pintarInicio(Estado* s, HDC dc, Area a) {
         for (std::size_t i = 0; i < modelos.tam() && i < 5; ++i)
             px += chip(s, dc, px, cy, W(modelos[i]), modelos[i].comoCadena() == actual, A_MODELO, (int)i) + E(s, 8);
     } else if (!iaOk && s->hola["ia"]["instalado"].comoBool()) {
-        fila(iaExterna(s) ? L"IA" : L"IA local");
-        boton(s, dc, rect(cx + ancho1, cy, E(s, 190), E(s, 34)), iaExterna(s) ? L"Volver a conectar" : L"Iniciar Ollama", A_ARRANCAR_IA);
+        fila(L"IA");
+        boton(s, dc, rect(cx + ancho1, cy, E(s, 190), E(s, 34)), faltaClaveIa(s) ? L"Conectar Gemini" : L"Volver a conectar",
+              A_ARRANCAR_IA, 0, faltaClaveIa(s) ? PRIMARIO : SECUNDARIO);
     }
     y = dosColumnas ? yArriba : tarjeta.bottom + E(s, 20);
 
@@ -2712,16 +2767,35 @@ void pintarLateral(Estado* s, HDC dc, RECT lado) {
     texto(dc, s->f.mini, tm.textoSuave, L"ESTUDIAR", rect(x + E(s, 12), y, w, E(s, 16)), DT_LEFT | DT_SINGLELINE);
     y += E(s, 22);
     int filaAlto = E(s, 38);
-    for (const ItemNav& it : itemsNav(s)) {
+    std::vector<ItemNav> items = itemsNav(s);
+    // Indicador de la opcion activa: se desliza hasta ella con frenado (~0,28 s)
+    {
+        int destino = -1;
+        for (std::size_t k = 0; k < items.size(); ++k)
+            if (items[k].v == s->vista) destino = y + (int)k * filaAlto;
+        if (destino >= 0) {
+            if (s->navHasta < 0 || !gui::estilo().animaciones) {
+                s->navY = s->navDesde = s->navHasta = destino;
+            } else if (destino != s->navHasta) {
+                s->navDesde = s->navY;
+                s->navHasta = destino;
+                s->navInicio = GetTickCount64();
+                SetTimer(s->ventana, TIMER_ANIMACION, 15, NULL);
+            }
+            double t = frenado(avanceAnim(s->navInicio, 280));
+            s->navY = s->navDesde + (int)((s->navHasta - s->navDesde) * t);
+            RECT r = rect(x, s->navY, w, filaAlto - E(s, 3));
+            redondeado(dc, r, E(s, 10), mezcla(tm.panel, tm.acento, tm.oscuro ? 0.22 : 0.14));
+            redondeado(dc, rect(r.left, r.top + E(s, 8), E(s, 3), r.bottom - r.top - E(s, 16)), E(s, 1), tm.acento);
+        } else {
+            s->navHasta = -1;
+        }
+    }
+    for (const ItemNav& it : items) {
         RECT r = rect(x, y, w, filaAlto - E(s, 3));
         bool activa = s->vista == it.v;
         bool h = !s->ocupado && encima(s, A_PESTANA, it.v);
-        if (activa) {
-            redondeado(dc, r, E(s, 10), mezcla(tm.panel, tm.acento, tm.oscuro ? 0.22 : 0.14));
-            redondeado(dc, rect(r.left, r.top + E(s, 8), E(s, 3), r.bottom - r.top - E(s, 16)), E(s, 1), tm.acento);
-        } else if (h) {
-            redondeado(dc, r, E(s, 10), tm.panelAlt);
-        }
+        if (!activa && h) redondeado(dc, r, E(s, 10), tm.panelAlt);
         int cy = (r.top + r.bottom) / 2;
         icono(s, dc, it.i, x + E(s, 22), cy, E(s, 17), activa ? tm.acento : h ? tm.texto : tm.textoSuave);
         int derecha = r.right - E(s, 10);
@@ -2738,6 +2812,26 @@ void pintarLateral(Estado* s, HDC dc, RECT lado) {
         texto(dc, activa ? s->f.negrita : s->f.texto, activa || h ? tm.texto : mezcla(tm.texto, tm.textoSuave, 0.35), it.nombre,
               rect(x + E(s, 44), r.top, derecha - x - E(s, 44), r.bottom - r.top), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
         if (!s->ocupado) zona(s, rect(x, y - E(s, 1), w, filaAlto), A_PESTANA, it.v);  // sin huecos entre opciones
+        y += filaAlto;
+    }
+
+    // --- Volver a la ventana principal (la X de arriba cierra todo Universalis)
+    {
+        y += E(s, 6);
+        redondeado(dc, rect(x + E(s, 12), y, w - E(s, 24), 1), 0, tm.borde);
+        y += E(s, 8);
+        RECT r = rect(x, y, w, filaAlto - E(s, 3));
+        bool h = encima(s, A_VOLVER_PANEL);
+        if (h) redondeado(dc, r, E(s, 10), tm.panelAlt);
+        int cy = (r.top + r.bottom) / 2, cx = x + E(s, 22), k = E(s, 6);
+        COLORREF c = h ? tm.texto : tm.textoSuave;
+        float g = (float)std::max(1, E(s, 2)) * 0.8f;
+        linea(dc, (float)cx - k, (float)cy, (float)cx + k, (float)cy, c, g);
+        linea(dc, (float)cx - k, (float)cy, (float)cx - k * 0.35f, (float)cy - k * 0.65f, c, g);
+        linea(dc, (float)cx - k, (float)cy, (float)cx - k * 0.35f, (float)cy + k * 0.65f, c, g);
+        texto(dc, s->f.texto, h ? tm.texto : mezcla(tm.texto, tm.textoSuave, 0.35), L"Volver a Universalis",
+              rect(x + E(s, 44), r.top, w - E(s, 54), r.bottom - r.top), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        zona(s, r, A_VOLVER_PANEL);
         y += filaAlto;
     }
 
@@ -2919,7 +3013,7 @@ void pintarTitulo(Estado* s, HDC dc, RECT barraTitulo) {
         const TareaIA* tarea = NULL;
         if (!ia["disponible"].comoBool()) {
             bool instalado = ia["instalado"].comoBool();
-            t = !instalado ? L"Sin IA  ·  modo rápido" : iaExterna(s) ? L"IA sin conexión  ·  Reintentar" : L"IA apagada  ·  Iniciar";
+            t = !instalado ? L"Sin IA  ·  modo rápido" : faltaClaveIa(s) ? L"Conectar Gemini" : L"IA sin conexión  ·  Reintentar";
             c = suave;
             if (instalado) accion = A_ARRANCAR_IA;
         } else if (actividadIA(s, que, vista, tarea)) {
@@ -3403,7 +3497,11 @@ void ejecutar(Estado* s, int accion, int dato) {
     HWND w = s->ventana;
     // Los botones de ventana funcionan siempre, aunque el profesor este ocupado.
     switch (accion) {
-        case A_CERRAR: PostMessageW(w, WM_CLOSE, 0, 0); return;
+        case A_CERRAR: PostMessageW(w, WM_CLOSE, 0, 0); return;  // cierra todo Universalis
+        case A_VOLVER_PANEL:
+            s->volverAlPanel = true;
+            PostMessageW(w, WM_CLOSE, 0, 0);
+            return;
         case A_MINIMIZAR: ShowWindow(w, SW_MINIMIZE); return;
         case A_MAXIMIZAR: ShowWindow(w, IsZoomed(w) ? SW_RESTORE : SW_MAXIMIZE); return;
         case A_PANTALLA_COMPLETA:
@@ -3616,8 +3714,14 @@ void ejecutar(Estado* s, int accion, int dato) {
             break;
         }
         case A_ARRANCAR_IA:
-            enviar(s, "arrancar_ia", js::Valor::objeto(), true,
-                   iaExterna(s) ? L"Conectando con " + servidorIa(s) + L"…" : std::wstring(L"Arrancando Ollama…"));
+            // Sin clave (o si la conexion falla con Gemini): pedirla antes de conectar
+            // Sin clave: hay que ponerla. Con clave pero sin conexion: se puede cambiar (o cancelar y reintentar).
+            if (faltaClaveIa(s)) {
+                if (!pedirClaveGemini(s)) break;
+            } else if (s->hola["ia"]["proveedor"].comoCadena("gemini") == "gemini" && !iaDisponible(s)) {
+                pedirClaveGemini(s);
+            }
+            enviar(s, "arrancar_ia", js::Valor::objeto(), true, L"Conectando con " + servidorIa(s) + L"…");
             break;
         case A_ENVIAR: {
             int largo = GetWindowTextLengthW(s->edit);
@@ -4020,12 +4124,13 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             if (wp == TIMER_ANIMACION) {
                 ++s->animacion;
                 // Rapido para fundidos y giros; despacio si solo se espera a la IA (que usa la CPU).
-                bool fluido = animandoTest(s);  // animaciones del test: a 60 fps mientras duran
+                bool fluido = animandoTest(s) || avanceAnim(s->navInicio, 280) < 1;  // a 60 fps mientras duran
                 bool rapido = s->ocupado || s->vista == V_ARRANCANDO || s->anterior || s->pantallaDescanso || fluido ||
                               (s->volteada && GetTickCount64() - s->volteo < 320);
                 bool lento = s->chatEnCurso || animandoEstudio(s) || animandoHerramientas(s) || !s->generacion.esNulo() || s->comandos ||
                              s->reserva["estado"].comoCadena() == "trabajando" ||
                              s->iaFase == "cargando" || musica::sonando() ||
+                             (s->panelMusica && s->musicaSpotify) || spotify::estado().sonando ||
                              (s->vista == V_PREGUNTA && s->pregunta["preparando"].comoBool());
                 if (rapido) SetTimer(w, TIMER_ANIMACION, s->anterior || s->volteada || fluido ? 15 : 50, NULL);
                 else if (hayAmbiente(s)) SetTimer(w, TIMER_ANIMACION, GetForegroundWindow() == w ? 40 : 250, NULL);
@@ -4209,14 +4314,26 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             HGDIOBJ viejo = SelectObject(mem, s->marco);
             pintar(s, mem);
             BitBlt(dc, 0, 0, r.right, r.bottom, mem, 0, 0, SRCCOPY);
-            // Fundido: la pantalla anterior se desvanece encima de la nueva.
+            // Transicion: el menu lateral se queda quieto (su indicador se desliza); el contenido
+            // nuevo sube unos pixeles con frenado mientras el anterior se desvanece encima.
             ULONGLONG pasado = GetTickCount64() - s->transicion;
-            if (s->anterior && pasado < 200) {
-                double t = pasado / 200.0;
+            const int duracion = 260;
+            if (s->anterior && pasado < (ULONGLONG)duracion) {
+                double t = pasado / (double)duracion;
+                double e = 1.0 - std::pow(1.0 - t, 3.0);
+                int x0 = std::min((int)r.right, anchoLateral(s));
+                int y0 = std::min((int)r.bottom, altoTitulo(s));
+                int cw = r.right - x0, ch = r.bottom - y0;
+                int dy = (int)((1.0 - e) * E(s, 14));
+                if (cw > 0 && ch > dy && dy > 0)
+                    BitBlt(dc, x0, y0 + dy, cw, ch - dy, mem, x0, y0, SRCCOPY);
                 HDC ant = CreateCompatibleDC(dc);
                 HGDIOBJ va = SelectObject(ant, s->anterior);
-                BLENDFUNCTION mezclaAlfa = {AC_SRC_OVER, 0, (BYTE)(255 * (1 - t) * (1 - t)), 0};
-                AlphaBlend(dc, 0, 0, r.right, r.bottom, ant, 0, 0, r.right, r.bottom, mezclaAlfa);
+                BYTE alfa = (BYTE)(255 * (1 - e));
+                BLENDFUNCTION mezclaAlfa = {AC_SRC_OVER, 0, alfa, 0};
+                if (cw > 0 && ch > 0) AlphaBlend(dc, x0, y0, cw, ch, ant, x0, y0, cw, ch, mezclaAlfa);
+                // La barra de titulo cambia su nombre de pantalla con un fundido corto
+                if (y0 > 0) AlphaBlend(dc, x0, 0, cw, y0, ant, x0, 0, cw, y0, mezclaAlfa);
                 SelectObject(ant, va);
                 DeleteDC(ant);
             } else if (s->anterior) {
@@ -4319,7 +4436,10 @@ void abrir(HWND padre, const Asignatura& asignatura, const std::vector<Asignatur
             }
             if (padre) {
                 EnableWindow(padre, TRUE);
-                SetForegroundWindow(padre);
+                // Cerrar el profesor (X, Alt+F4, barra de tareas) cierra Universalis entero;
+                // solo «Volver a Universalis» vuelve a la ventana principal.
+                if (estado.volverAlPanel) SetForegroundWindow(padre);
+                else PostMessageW(padre, WM_CLOSE, 0, 0);
             }
         } else {
             gui::avisarError(padre, L"No se pudo abrir el profesor.");

@@ -167,7 +167,7 @@ def main():
     sys.stdin.reconfigure(encoding='utf-8')
     sys.stdout.reconfigure(encoding='utf-8')
     datos = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent / 'datos' / 'profesor'
-    # Qué IA se usa: datos/ia.json (junto a asignaturas.json); sin él, Ollama en este equipo
+    # Qué IA se usa: datos/ia.json (junto a asignaturas.json); sin él, Gemini (pide la clave en la app)
     ia.configurar(datos.parent / 'ia.json')
     motor = Motor(datos, enviar)
     cola = queue.Queue()

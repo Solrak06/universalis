@@ -110,7 +110,8 @@ class Motor(Estudio, Herramientas, Temas):
         self.hilo_ia = None
         self.cancelar_ia = threading.Event()
         self.cancelar_duda = threading.Event()
-        self.ia_estado = {'disponible': False, 'modelos': [], 'modelo': ''}
+        self.ia_estado = {'disponible': False, 'modelos': [], 'modelo': '', 'instalado': True, 'sin_clave': ia.sin_clave(),
+                          'servidor': ia.nombre_servidor(), 'proveedor': ia.CONFIG.get('proveedor', 'gemini')}
         self.imagenes = Imagenes(self.datos / 'imagenes')
         self._cache_mazo = None   # (momento, codigo, tarjetas)
         self._ronda_tarjetas = 0
@@ -197,15 +198,18 @@ class Motor(Estudio, Herramientas, Temas):
         self.ia_estado = {'disponible': bool(disponibles), 'modelos': disponibles or [],
                           'modelo': ia.modelo_recomendado(disponibles or [], preferido),
                           'instalado': ia.instalado(), 'servidor': ia.nombre_servidor(),
-                          'proveedor': ia.CONFIG.get('proveedor', 'ollama'), 'aviso': ia.CONFIG.get('aviso', '')}
+                          'proveedor': ia.CONFIG.get('proveedor', 'gemini'), 'aviso': ia.CONFIG.get('aviso', ''),
+                          'sin_clave': ia.sin_clave()}
         return self.ia_estado
 
     def arrancar_ia(self):
         ia.configurar()
         if not ia.arrancar():
-            if ia.es_ollama():
-                raise ErrorProfesor('No he podido arrancar Ollama. Ábrelo desde el menú Inicio '
-                                    'o instálalo desde ollama.com.')
+            if ia.sin_clave():
+                raise ErrorProfesor('Falta la clave de Gemini: pulsa «Conectar Gemini» y pégala.')
+            if ia.es_gemini():
+                raise ErrorProfesor('No consigo conectar con Gemini. Comprueba tu conexión a internet y que la '
+                                    'clave es correcta (pulsa «Conectar Gemini» para cambiarla).')
             raise ErrorProfesor(f'No consigo conectar con {ia.nombre_servidor()} en {ia.URL}. Comprueba que está '
                                 'encendido y revisa datos/ia.json (ver CONECTAR_IA.md).')
         return {'ia': self.comprobar_ia()}

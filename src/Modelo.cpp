@@ -93,7 +93,7 @@ double Curso::mediaExpediente() const {
     int creditos = 0;
     for (const auto& a : asignaturas) {
         if (!a.tieneNotas()) continue;
-        suma += a.notaMediaActual() * a.creditos;
+        suma += a.notaAcumulada() * a.creditos;  // lo que lleva acumulado cada asignatura
         creditos += a.creditos;
     }
     return creditos > 0 ? suma / creditos : 0.0;
@@ -195,7 +195,7 @@ double mediaDeCuatrimestre(const Curso& curso, int cuatri) {
     for (std::size_t i = 0; i < curso.asignaturas.size(); ++i) {
         const Asignatura& a = curso.asignaturas[i];
         if (a.cuatri != cuatri || !a.tieneNotas()) continue;
-        suma += a.notaMediaActual() * a.creditos;
+        suma += a.notaAcumulada() * a.creditos;
         creditos += a.creditos;
     }
     return creditos > 0 ? suma / creditos : 0.0;

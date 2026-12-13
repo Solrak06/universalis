@@ -40,6 +40,8 @@ if(WIN32)
         src/GuiProfesorComandos.cpp
         src/GuiProfesorTemario.cpp
         src/GuiProfesorAmbiente.cpp
+        src/GuiNav.cpp
+        src/Spotify.cpp
         src/Musica.cpp
         src/ProfesorMotor.cpp
         src/GuiUtil.cpp

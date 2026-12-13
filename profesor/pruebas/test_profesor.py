@@ -360,7 +360,7 @@ class PruebasValidacionIA(unittest.TestCase):
         self.assertEqual(ia.texto_plano(md), 'Estado → Acción, (a)/(b) y α ≤ 1')
 
     def test_modelo_recomendado(self):
-        self.assertEqual(ia.modelo_recomendado(['llama3.2:1b', 'gemma4:latest']), 'gemma4:latest')
+        self.assertEqual(ia.modelo_recomendado(['gemini-2.0-flash', 'gemini-2.5-flash']), ia.CONFIG.get('modelo') or 'gemini-2.5-flash')
         self.assertEqual(ia.modelo_recomendado(['x:1', 'y:2'], 'y:2'), 'y:2')
         self.assertEqual(ia.modelo_recomendado([]), '')
 

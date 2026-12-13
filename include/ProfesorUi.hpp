@@ -82,7 +82,11 @@ enum Accion {
     // lector: seleccion, barra de abajo, menu de tests y panel del profesor
     A_L_SEL, A_L_MENU_TEST, A_L_CERRAR_MENU, A_L_TEST_PAGINA, A_L_TEST_RAPIDO, A_L_SIMULACRO, A_L_REPASO,
     A_L_DESARROLLO, A_L_RESUMEN, A_L_EXPLICAR, A_L_PREGUNTAR, A_L_AJUSTAR, A_L_CERRAR_PANEL, A_L_RAPIDA,
-    A_L_SUGERIDA, A_L_PAGINA
+    A_L_SUGERIDA, A_L_PAGINA,
+    // volver a la ventana principal (cerrar con la X cierra todo Universalis)
+    A_VOLVER_PANEL,
+    // musica: pestañas (ambientes / Spotify) y conector de Spotify
+    A_MUSICA_PESTANA, A_SP_CONECTAR, A_SP_LISTA, A_SP_CONTROL, A_SP_ENLACE
 };
 
 struct Zona {
@@ -155,6 +159,10 @@ struct Estado {
     std::vector<Zona> zonas;
     int hoverAccion = A_NADA, hoverDato = -1;
     bool cerrando = false;
+    bool volverAlPanel = false;  // se cierra para volver a la ventana principal (no para salir)
+    // Indicador del menu lateral: se desliza de una opcion a otra
+    int navY = -1, navDesde = -1, navHasta = -1;
+    ULONGLONG navInicio = 0;
     std::wstring zoom;  // imagen ampliada (vacio = ninguna)
     std::wstring zoomPie;
 
@@ -259,6 +267,7 @@ struct Estado {
     bool enfoque = false;
     bool completaAntesDeEnfoque = false;  // ya estaba en pantalla completa al entrar
     bool panelMusica = false;
+    bool musicaSpotify = false;  // el panel de musica muestra la pestaña de Spotify
     ULONGLONG movido = 0;                 // ultimo movimiento del raton (la capsula se atenua sola)
 
     // Paleta de comandos (Ctrl+K): ir a cualquier pantalla, tema o accion escribiendo

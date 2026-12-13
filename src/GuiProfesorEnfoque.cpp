@@ -14,6 +14,7 @@
 #include <ctime>
 
 #include "Musica.hpp"
+#include "Spotify.hpp"
 
 namespace profesor {
 namespace ui {
@@ -23,6 +24,21 @@ namespace {
 const COLORREF NARANJA = RGB(251, 146, 60);
 const COLORREF VERDE = RGB(52, 211, 153);
 const int VOLUMENES[] = {20, 40, 60, 80, 100};
+const COLORREF VERDE_SPOTIFY = RGB(30, 215, 96);
+
+// Logotipo de Spotify: circulo verde con tres ondas.
+void logoSpotify(HDC dc, int cx, int cy, int r, COLORREF onda = RGB(18, 18, 18)) {
+    circulo(dc, cx, cy, r, VERDE_SPOTIFY);
+    const float radios[3] = {1.25f, 1.02f, 0.80f};
+    const float barridos[3] = {64.0f, 60.0f, 54.0f};
+    const float grosores[3] = {0.17f, 0.145f, 0.12f};
+    const float alturas[3] = {-0.30f, 0.02f, 0.31f};
+    for (int i = 0; i < 3; ++i) {
+        int R = (int)(r * radios[i]);
+        int top = cy + (int)(r * alturas[i]);
+        arco(dc, cx, top + R, R, std::max(1.5f, r * grosores[i]), -90.0f - barridos[i] / 2, barridos[i], onda);
+    }
+}
 
 // Corchea dibujada (no hay icono de musica en la fuente de iconos).
 void nota(Estado* s, HDC dc, int cx, int cy, int tam, COLORREF c) {
@@ -71,6 +87,14 @@ int pintarChipMusica(Estado* s, HDC dc, int derecha, int alto) {
     int suena = musica::sonando();
     COLORREF c = suena ? musica::color(suena) : RGB(150, 156, 168);
     std::wstring t = suena ? musica::nombre(suena) : L"Música";
+    spotify::Estado sp = spotify::estado();
+    bool conSpotify = !suena && sp.abierto && sp.sonando;
+    if (conSpotify) {
+        c = VERDE_SPOTIFY;
+        t = sp.cancion.empty() ? L"Spotify" : sp.cancion;
+        if (t.size() > 28) t = t.substr(0, 27) + L"…";
+        suena = 1;  // para el ecualizador
+    }
     int tw = anchoTexto(dc, s->f.peque, t) + E(s, 46);
     RECT r = rect(derecha - tw, (alto - E(s, 30)) / 2, tw, E(s, 30));
     bool h = encima(s, A_MUSICA) || s->panelMusica;
@@ -101,6 +125,121 @@ int pintarChipEnfoque(Estado* s, HDC dc, int derecha, int alto) {
 
 // ------------------------------------------------------------ panel de musica
 
+// Pestaña de Spotify del panel de musica: conexion, lo que suena con sus controles y
+// listas para estudiar. Devuelve el alto que ocupa (para el tamaño del panel).
+int altoSpotify(Estado* s) {
+    spotify::Estado sp = spotify::estado();
+    int filas = ((int)spotify::listas().size() + 1) / 2;
+    return E(s, 58) + E(s, 86) + (sp.abierto ? E(s, 78) : 0) + E(s, 30) + filas * E(s, 58) + E(s, 70);
+}
+
+void pintarSpotify(Estado* s, HDC dc, int x, int y, int w) {
+    const gui::Tema& tm = gui::tema();
+    spotify::Estado sp = spotify::estado();
+    int fy = y + E(s, 58);
+    // --- Conexion
+    RECT tarjeta = rect(x + E(s, 14), fy, w - E(s, 28), E(s, 74));
+    redondeado(dc, tarjeta, E(s, 14), mezcla(tm.panel, VERDE_SPOTIFY, tm.oscuro ? 0.10 : 0.07),
+               mezcla(tm.borde, VERDE_SPOTIFY, 0.35));
+    int cy = (tarjeta.top + tarjeta.bottom) / 2;
+    logoSpotify(dc, tarjeta.left + E(s, 34), cy, E(s, 18));
+    std::wstring estado;
+    COLORREF punto = tm.textoSuave;
+    if (sp.abierto) {
+        estado = L"Conectado a la app de Spotify";
+        punto = VERDE_SPOTIFY;
+    } else if (sp.instalado) {
+        estado = L"Spotify está instalado: pulsa «Conectar» para abrirlo";
+    } else {
+        estado = L"Sin la app de escritorio: se abrirá Spotify en el navegador";
+    }
+    texto(dc, s->f.negrita, tm.texto, L"Spotify", rect(tarjeta.left + E(s, 64), tarjeta.top + E(s, 13), E(s, 200), E(s, 24)),
+          DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    circulo(dc, tarjeta.left + E(s, 68), tarjeta.top + E(s, 48), E(s, 4), punto);
+    int bw = E(s, 150);
+    texto(dc, s->f.mini, tm.textoSuave, estado,
+          rect(tarjeta.left + E(s, 78), tarjeta.top + E(s, 38), tarjeta.right - tarjeta.left - E(s, 78) - bw - E(s, 20), E(s, 20)),
+          DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    boton(s, dc, rect(tarjeta.right - bw - E(s, 14), cy - E(s, 18), bw, E(s, 36)), sp.abierto ? L"Abrir Spotify" : L"Conectar",
+          A_SP_CONECTAR, 0, sp.abierto ? SECUNDARIO : PRIMARIO);
+    fy = tarjeta.bottom + E(s, 12);
+
+    // --- Lo que suena y controles
+    if (sp.abierto) {
+        RECT fila = rect(x + E(s, 14), fy, w - E(s, 28), E(s, 66));
+        redondeado(dc, fila, E(s, 14), tm.panelAlt);
+        int fcy = (fila.top + fila.bottom) / 2;
+        circulo(dc, fila.left + E(s, 30), fcy, E(s, 17), mezcla(tm.panelAlt, VERDE_SPOTIFY, sp.sonando ? 0.9 : 0.25));
+        if (sp.sonando) ecualizador(s, dc, fila.left + E(s, 30), fcy, E(s, 14), RGB(255, 255, 255));
+        else nota(s, dc, fila.left + E(s, 30), fcy, E(s, 14), VERDE_SPOTIFY);
+        int controles = 3 * E(s, 40) + 2 * E(s, 6);
+        int tx = fila.left + E(s, 58), tw = fila.right - tx - controles - E(s, 24);
+        std::wstring titulo = sp.sonando ? (sp.cancion.empty() ? L"Sonando" : sp.cancion) : L"En pausa";
+        std::wstring sub = sp.sonando ? sp.artista : L"Pulsa reproducir o elige una lista";
+        texto(dc, s->f.negrita, tm.texto, titulo, rect(tx, fila.top + E(s, 11), tw, E(s, 24)),
+              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        texto(dc, s->f.mini, tm.textoSuave, sub, rect(tx, fila.top + E(s, 35), tw, E(s, 20)),
+              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        int bx = fila.right - controles - E(s, 12);
+        for (int k = 0; k < 3; ++k) {
+            int ccx = bx + k * E(s, 46) + E(s, 20);
+            bool principal = k == 1, h = encima(s, A_SP_CONTROL, k);
+            int radio = principal ? E(s, 20) : E(s, 17);
+            COLORREF fondo = principal ? (h ? mezcla(VERDE_SPOTIFY, RGB(255, 255, 255), 0.15) : VERDE_SPOTIFY)
+                                       : (h ? mezcla(tm.panelAlt, tm.texto, 0.12) : mezcla(tm.panelAlt, tm.texto, 0.05));
+            circulo(dc, ccx, fcy, radio, fondo);
+            COLORREF c = principal ? RGB(18, 18, 18) : tm.texto;
+            float g = std::max(1.5f, (float)E(s, 2));
+            int k5 = E(s, 5);
+            if (k == 1 && sp.sonando) {  // pausa
+                redondeado(dc, rect(ccx - k5, fcy - k5 - 1, E(s, 3), 2 * k5 + 2), 1, c);
+                redondeado(dc, rect(ccx + k5 - E(s, 3), fcy - k5 - 1, E(s, 3), 2 * k5 + 2), 1, c);
+            } else if (k == 1) {         // reproducir
+                linea(dc, (float)ccx - k5 * 0.6f, (float)fcy - k5, (float)ccx - k5 * 0.6f, (float)fcy + k5, c, g);
+                linea(dc, (float)ccx - k5 * 0.6f, (float)fcy - k5, (float)ccx + k5, (float)fcy, c, g);
+                linea(dc, (float)ccx - k5 * 0.6f, (float)fcy + k5, (float)ccx + k5, (float)fcy, c, g);
+            } else {                     // anterior / siguiente
+                int d = k == 0 ? -1 : 1;
+                linea(dc, (float)ccx - d * k5 * 0.6f, (float)fcy - k5 * 0.8f, (float)ccx + d * k5 * 0.4f, (float)fcy, c, g);
+                linea(dc, (float)ccx - d * k5 * 0.6f, (float)fcy + k5 * 0.8f, (float)ccx + d * k5 * 0.4f, (float)fcy, c, g);
+                linea(dc, (float)ccx + d * k5 * 0.7f, (float)fcy - k5 * 0.8f, (float)ccx + d * k5 * 0.7f, (float)fcy + k5 * 0.8f, c, g);
+            }
+            zona(s, rect(ccx - radio, fcy - radio, 2 * radio, 2 * radio), A_SP_CONTROL, k);
+        }
+        fy = fila.bottom + E(s, 12);
+    }
+
+    // --- Listas para estudiar
+    texto(dc, s->f.mini, tm.textoSuave, L"LISTAS PARA ESTUDIAR", rect(x + E(s, 22), fy, w - E(s, 44), E(s, 20)),
+          DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    fy += E(s, 26);
+    int colW = (w - E(s, 28)) / 2;
+    const std::vector<spotify::Lista>& ls = spotify::listas();
+    for (std::size_t i = 0; i < ls.size(); ++i) {
+        RECT r = rect(x + E(s, 14) + (int)(i % 2) * colW, fy + (int)(i / 2) * E(s, 58), colW - E(s, 4), E(s, 54));
+        bool h = encima(s, A_SP_LISTA, (int)i);
+        if (h) redondeado(dc, r, E(s, 12), tm.panelAlt);
+        int ccx = r.left + E(s, 24), ccy = (r.top + r.bottom) / 2;
+        redondeado(dc, rect(ccx - E(s, 15), ccy - E(s, 15), E(s, 30), E(s, 30)), E(s, 7),
+                   mezcla(tm.panel, VERDE_SPOTIFY, h ? 0.55 : 0.22));
+        nota(s, dc, ccx, ccy, E(s, 13), h ? RGB(18, 18, 18) : VERDE_SPOTIFY);
+        texto(dc, s->f.texto, tm.texto, ls[i].nombre, rect(ccx + E(s, 26), r.top + E(s, 7), r.right - ccx - E(s, 34), E(s, 22)),
+              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        texto(dc, s->f.mini, tm.textoSuave, ls[i].descripcion, rect(ccx + E(s, 26), r.top + E(s, 29), r.right - ccx - E(s, 34), E(s, 18)),
+              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        zona(s, r, A_SP_LISTA, (int)i);
+    }
+    fy += (int)((ls.size() + 1) / 2) * E(s, 58) + E(s, 10);
+
+    // --- Tu propia lista: pega un enlace copiado de Spotify
+    bool hayEnlace = !spotify::enlaceDelPortapapeles().empty();
+    int bw2 = E(s, 210);
+    boton(s, dc, rect(x + E(s, 20), fy, bw2, E(s, 36)), L"Abrir enlace copiado", A_SP_ENLACE, 0, FANTASMA, hayEnlace);
+    texto(dc, s->f.mini, tm.textoSuave,
+          hayEnlace ? L"Hay un enlace de Spotify en el portapapeles" : L"En Spotify: Compartir › Copiar enlace, y pulsa aquí",
+          rect(x + E(s, 30) + bw2, fy, w - bw2 - E(s, 50), E(s, 36)), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+}
+
 void pintarPanelMusica(Estado* s, HDC dc, RECT cliente) {
     if (!s->panelMusica) return;
     const gui::Tema& tm = gui::tema();
@@ -111,7 +250,7 @@ void pintarPanelMusica(Estado* s, HDC dc, RECT cliente) {
     int n = musica::N_SONIDOS;
     int ambientes = n - 2;
     int filas = (ambientes + 1) / 2 + 2;
-    int alto = E(s, 58) + filas * filaAlto + E(s, 112);
+    int alto = s->musicaSpotify ? altoSpotify(s) : E(s, 58) + filas * filaAlto + E(s, 112);
     int x = s->enfoque ? (cliente.right - w) / 2 : cliente.right - w - E(s, 200);
     int y = s->enfoque ? E(s, 70) : E(s, 58);
     x = std::max(E(s, 10), std::min((int)cliente.right - w - E(s, 10), x));
@@ -122,8 +261,34 @@ void pintarPanelMusica(Estado* s, HDC dc, RECT cliente) {
     nota(s, dc, x + E(s, 28), y + E(s, 30), E(s, 18), tm.acento);
     texto(dc, s->f.subtitulo, tm.texto, L"Música para estudiar", rect(x + E(s, 46), y + E(s, 14), w - E(s, 60), E(s, 32)),
           DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-    texto(dc, s->f.mini, tm.textoSuave, L"Ctrl+M  sí / no", rect(x + w - E(s, 160), y + E(s, 14), E(s, 140), E(s, 32)),
-          DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+    // Pestañas: ambientes del programa o Spotify
+    {
+        const wchar_t* nombres[2] = {L"Ambientes", L"Spotify"};
+        int pw[2] = {anchoTexto(dc, s->f.negrita, nombres[0]) + E(s, 28), anchoTexto(dc, s->f.negrita, nombres[1]) + E(s, 46)};
+        int total = pw[0] + pw[1] + E(s, 8);
+        RECT caja = rect(x + w - total - E(s, 18), y + E(s, 14), total, E(s, 32));
+        redondeado(dc, caja, E(s, 16), tm.panelAlt);
+        int px = caja.left + E(s, 4);
+        for (int k = 0; k < 2; ++k) {
+            RECT r = rect(px, caja.top + E(s, 3), pw[k], E(s, 26));
+            bool activa = (k == 1) == s->musicaSpotify, h = encima(s, A_MUSICA_PESTANA, k);
+            if (activa) redondeado(dc, r, E(s, 13), tm.panel, mezcla(tm.borde, k ? VERDE_SPOTIFY : tm.acento, 0.5));
+            else if (h) redondeado(dc, r, E(s, 13), mezcla(tm.panelAlt, tm.texto, 0.06));
+            int tx = r.left + E(s, 14);
+            if (k == 1) {
+                logoSpotify(dc, r.left + E(s, 16), (r.top + r.bottom) / 2, E(s, 7), activa ? RGB(18, 18, 18) : tm.panelAlt);
+                tx = r.left + E(s, 30);
+            }
+            texto(dc, activa ? s->f.negrita : s->f.peque, activa || h ? tm.texto : tm.textoSuave, nombres[k],
+                  rect(tx, r.top, r.right - tx, r.bottom - r.top), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            zona(s, r, A_MUSICA_PESTANA, k);
+            px += pw[k] + E(s, 0);
+        }
+    }
+    if (s->musicaSpotify) {
+        pintarSpotify(s, dc, x, y, w);
+        return;
+    }
     int fy = y + E(s, 54);
     int suena = musica::sonando();
     int colW = (w - E(s, 20)) / 2;
@@ -464,9 +629,41 @@ bool enfoqueAccion(Estado* s, int accion, int dato) {
             break;
         case A_MUSICA_CARPETA: gui::abrirEnSistema(s->ventana, W(musica::carpeta())); break;
         case A_MUSICA_SIGUIENTE: musica::siguiente(); break;
+        case A_MUSICA_PESTANA: s->musicaSpotify = dato == 1; break;
+        case A_SP_CONECTAR:
+            if (!spotify::conectar(s->ventana)) aviso(s, L"No se ha podido abrir Spotify.");
+            SetTimer(s->ventana, TIMER_ANIMACION, 110, NULL);  // para ver cuando se conecta
+            break;
+        case A_SP_LISTA:
+            musica::parar();  // que no se mezcle con los ambientes del programa
+            if (spotify::abrirLista(s->ventana, (std::size_t)std::max(0, dato)))
+                aviso(s, std::wstring(L"Abierta en Spotify: ") + spotify::listas()[(std::size_t)std::max(0, dato)].nombre +
+                             L". Dale a reproducir.");
+            else aviso(s, L"No se ha podido abrir Spotify.");
+            break;
+        case A_SP_CONTROL:
+            if (dato == 1) {
+                musica::parar();
+                spotify::reproducirPausar();
+            } else if (dato == 0) {
+                spotify::anterior();
+            } else {
+                spotify::siguiente();
+            }
+            break;
+        case A_SP_ENLACE: {
+            std::wstring enlace = spotify::enlaceDelPortapapeles();
+            if (enlace.empty()) aviso(s, L"Copia antes en Spotify el enlace de una lista, un álbum o una canción.");
+            else {
+                musica::parar();
+                if (!spotify::abrirEnlace(s->ventana, enlace)) aviso(s, L"No se ha podido abrir ese enlace.");
+            }
+            break;
+        }
         default: return false;
     }
-    if (musica::sonando()) SetTimer(s->ventana, TIMER_ANIMACION, 110, NULL);  // el ecualizador se mueve
+    if (musica::sonando() || (s->panelMusica && s->musicaSpotify))
+        SetTimer(s->ventana, TIMER_ANIMACION, 110, NULL);  // el ecualizador se mueve; Spotify se refresca
     InvalidateRect(s->ventana, NULL, FALSE);
     return true;
 }

@@ -5,49 +5,44 @@ sobre tus apuntes, resumir temas, corregir preguntas de desarrollo y hacer mapas
 también funciona (modo **Rápido**: preguntas sacadas de las frases de los apuntes), pero las opciones de
 preguntar al profesor se ocultan.
 
-Este documento explica cómo conectar **tu** modelo, sea cual sea:
+**Por defecto usa Google Gemini.** Universalis ya no usa Ollama: el modelo local gastaba demasiada CPU y
+memoria en el portátil.
 
 | Dónde está tu modelo | Tipo | Ejemplo de `url` |
 |---|---|---|
-| Ollama en tu equipo (lo de siempre) | `ollama` | `http://127.0.0.1:11434` |
-| Ollama en otro equipo de tu red | `ollama` | `http://192.168.1.50:11434` |
+| **Google Gemini** (por defecto) | `gemini` | no hace falta: la pone sola |
 | LM Studio | `openai` | `http://127.0.0.1:1234/v1` |
 | llama.cpp (`llama-server`) | `openai` | `http://127.0.0.1:8080/v1` |
-| vLLM, LocalAI, Jan, text-generation-webui… | `openai` | la que indique el servidor, acabada en `/v1` |
 | OpenAI | `openai` | `https://api.openai.com/v1` |
 | OpenRouter | `openai` | `https://openrouter.ai/api/v1` |
 | Groq, Mistral, DeepSeek, Together… | `openai` | su dirección compatible con OpenAI |
 
 «`openai`» no significa que tenga que ser de OpenAI: es **cualquier servidor compatible con la API de chat
-de OpenAI** (`POST /v1/chat/completions` con `stream: true`). Casi todos los programas y servicios la
-ofrecen.
+de OpenAI** (`POST /v1/chat/completions` con `stream: true`).
 
 ---
 
-## 1. Lo más rápido: un modelo cualquiera con Ollama
+## 1. Lo normal: conectar Gemini
 
-Si ya usas Ollama no hace falta configurar nada:
+1. Abre el Profesor. Arriba a la derecha sale **«Conectar Gemini»**: púlsalo.
+2. Pulsa **«Conseguir mi clave en Google AI Studio»**, entra con tu cuenta de Google y pulsa
+   **Create API key**. Copia la clave (empieza por `AIza…`).
+3. Pégala en el cuadro y pulsa **Guardar**. Se guarda solo en tu ordenador, en `datos/ia.json`.
 
-```
-ollama pull qwen2.5:7b
-```
+Sobre el plan de estudiantes: la suscripción **Google AI Pro** (la de Gemini Pro para estudiantes) es para
+la app y la web de Gemini; **no incluye la API**. La clave de **Google AI Studio es gratuita** y tiene su
+propio cupo diario, que da de sobra para estudiar. Si se acaba (error 429), espera un poco o cambia de modelo.
 
-Al abrir el Profesor aparece en **Nuevo test → Modelo IA** junto a los demás; elige el que quieras. Si no
-eliges ninguno, el Profesor prefiere, por este orden: `gemma4`, `gemma3`, `qwen3`, `qwen2.5`, `llama3.1`,
-`mistral`, `gemma`, `llama3`, `phi` (y si no hay ninguno, el primero que encuentre).
+Modelos: **`gemini-2.5-flash`** (por defecto, rápido y con más cupo gratis) o **`gemini-2.5-pro`** (razona
+mejor pero tiene menos cupo). Se cambia en **Nuevo test → Modelo IA** o en el propio cuadro de la clave.
 
-¿Tienes un modelo propio en formato **GGUF** (por ejemplo, uno ajustado por ti)? Impórtalo en Ollama con un
-`Modelfile`:
+El archivo que se crea es este (puedes escribirlo a mano):
 
-```
-FROM C:\ruta\a\mi-modelo.gguf
-```
-
-```
-ollama create mi-modelo -f Modelfile
+```json
+{ "proveedor": "gemini", "clave": "AIza...", "modelo": "gemini-2.5-flash" }
 ```
 
-y ya sale en la lista como `mi-modelo:latest`.
+En vez de la clave puedes poner `"clave": "env:GEMINI_API_KEY"` y guardarla en esa variable de entorno.
 
 ---
 
@@ -68,9 +63,9 @@ Para cualquier otra cosa se crea el archivo **`datos/ia.json`** (en la carpeta `
 
 | Campo | Para qué sirve | Por defecto |
 |---|---|---|
-| `proveedor` | `"ollama"` u `"openai"` (compatible con OpenAI) | `"ollama"` |
-| `url` | Dirección del servidor. Con `openai`, normalmente acaba en `/v1` | `http://127.0.0.1:11434` (ollama) · `http://127.0.0.1:1234/v1` (openai) |
-| `nombre` | Cómo se llama en los mensajes de la app («Conectando con LM Studio…») | «Ollama» o «el servidor de IA» |
+| `proveedor` | `"gemini"` u `"openai"` (compatible con OpenAI) | `"gemini"` |
+| `url` | Dirección del servidor. Con `openai`, normalmente acaba en `/v1` | la de Gemini · `http://127.0.0.1:1234/v1` (openai) |
+| `nombre` | Cómo se llama en los mensajes de la app («Conectando con LM Studio…») | «Gemini» o «el servidor de IA» |
 | `clave` | Clave de la API (se manda como `Authorization: Bearer …`). Mejor `"env:NOMBRE_VARIABLE"` para leerla de una variable de entorno y no dejarla escrita | vacía |
 | `modelo` | Modelo que se usa si en la app no has elegido otro | el primero recomendado |
 | `modelos` | Lista de modelos que se ofrecen en la app (útil con servicios que tienen cientos) | todos los que liste el servidor |
@@ -85,7 +80,7 @@ a GitHub si compartes el código.
 
 **No hace falta cerrar la app al cambiar el archivo**: el Profesor lo vuelve a leer cada vez que comprueba
 la IA (al abrir una asignatura o al pulsar «IA sin conexión · Reintentar» en la barra de arriba). Si el
-archivo tiene un error, la app avisa y sigue con Ollama.
+archivo tiene un error, la app avisa y sigue con Gemini.
 
 ### Variables de entorno (opcional)
 
@@ -98,8 +93,7 @@ Tienen prioridad sobre `ia.json`. Útiles para no dejar claves en un archivo:
 | `UNIVERSALIS_IA_CLAVE` | `clave` |
 | `UNIVERSALIS_IA_MODELO` | `modelo` |
 | `UNIVERSALIS_IA_NOMBRE` | `nombre` |
-| `UNIVERSALIS_OLLAMA` | `url` de Ollama (la de siempre, se mantiene) |
-| `UNIVERSALIS_HILOS` | hilos de CPU que usa Ollama |
+| `GEMINI_API_KEY` | clave de Gemini si `ia.json` no trae ninguna |
 
 En Windows se ponen con `setx UNIVERSALIS_IA_CLAVE "sk-..."` (y se vuelve a abrir la app).
 
@@ -124,23 +118,6 @@ llama-server -m mi-modelo.gguf --port 8080 -c 8192
 
 ```json
 { "proveedor": "openai", "nombre": "llama.cpp", "url": "http://127.0.0.1:8080/v1", "modelo": "mi-modelo" }
-```
-
-### Ollama por su vía compatible con OpenAI
-
-Ollama también ofrece la API de OpenAI en `/v1`. No hace falta (el tipo `ollama` es mejor: precarga el
-modelo y apaga el razonamiento solo), pero sirve para probar esta vía sin instalar nada más:
-
-```json
-{ "proveedor": "openai", "url": "http://127.0.0.1:11434/v1", "razonamiento": "none" }
-```
-
-### Ollama en otro ordenador de casa
-
-En ese ordenador, Ollama tiene que escuchar en la red (`setx OLLAMA_HOST 0.0.0.0` y reiniciarlo). Luego:
-
-```json
-{ "proveedor": "ollama", "url": "http://192.168.1.50:11434" }
 ```
 
 ### OpenAI
@@ -170,9 +147,9 @@ En ese ordenador, Ollama tiene que escuchar en la red (`setx OLLAMA_HOST 0.0.0.0
 }
 ```
 
-### Volver a Ollama
+### Volver a Gemini
 
-Borra `datos/ia.json` (o pon `"proveedor": "ollama"`).
+Borra `datos/ia.json` y vuelve a pulsar «Conectar Gemini».
 
 ---
 
@@ -192,22 +169,19 @@ Para que sepas si tu modelo va a dar la talla:
 - **Longitud**: cada tarea manda su límite (`max_tokens`, de 160 a ~3.200 tokens). Los modelos que razonan
   antes de contestar (Gemma 4, DeepSeek-R1, Qwen3, gpt-oss, o1…) pueden gastarlo pensando: si ves «El modelo
   gastó todo el límite pensando» o «La respuesta de la IA se cortó», pon `"razonamiento": "none"` (si el
-  servidor lo admite, como Ollama o LM Studio) o `"max_tokens": false`. El texto entre `<think>` y `</think>`
+  servidor lo admite, como Gemini o LM Studio) o `"max_tokens": false`. El texto entre `<think>` y `</think>`
   se quita solo.
 - **Temperatura** entre 0 y 0,7 según la tarea.
 
 Recomendación: un modelo **instruct** de 7–8 B parámetros o más, que sepa español y siga bien formatos JSON
 (Qwen 2.5/3, Llama 3.1, Gemma 3/4, Mistral). Los de 1–3 B suelen fallar con el JSON.
 
-### Diferencias con Ollama
+### A tener en cuenta con un servicio en la nube
 
-- Con Ollama, el Profesor **arranca** Ollama si está cerrado y **precarga** el modelo. Un servidor externo lo
-  arrancas tú: la app solo comprueba que conteste.
-- Con un servicio **de pago**, cada pregunta cuesta dinero. El Profesor prepara de fondo una **reserva de
-  preguntas** para que los tests empiecen al momento; esa reserva también hace llamadas. Si no la quieres,
-  pon la variable `UNIVERSALIS_SIN_RESERVA=1`.
-- Tus apuntes (los fragmentos que hacen falta para cada pregunta) **se envían a ese servicio**. Con Ollama,
-  LM Studio o llama.cpp en tu equipo, no salen de él.
+- El Profesor prepara de fondo una **reserva de preguntas** para que los tests empiecen al momento; esa
+  reserva también gasta cupo. Si no la quieres, apágala en **Nuevo test → Opciones** o pon la variable
+  `UNIVERSALIS_SIN_RESERVA=1`.
+- Los fragmentos de tus apuntes que hacen falta para cada pregunta **se envían a ese servicio**.
 
 ---
 

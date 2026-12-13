@@ -112,18 +112,19 @@ class Textos(unittest.TestCase):
         self.assertFalse(_es_prosa('4 3,6 2 -0,40 -2 -1,8 -1 0,20 6 6,6'))
         self.assertTrue(_es_prosa('La validación cruzada divide los datos.'))
 
-    def test_reintento_si_ollama_se_cae(self):
-        # Ollama no contesta: se arranca y se reintenta una vez (solo en primer plano)
+    def test_reintento_si_se_corta_la_conexion(self):
+        # Un corte puntual: se reintenta una vez (solo en primer plano)
         import urllib.error
 
         class Respuesta:
             def __enter__(self):
-                return iter([b'{"message": {"content": "ok"}, "done": true}'])
+                return iter([b'data: {"choices": [{"delta": {"content": "ok"}, "finish_reason": "stop"}]}',
+                             b'data: [DONE]'])
 
             def __exit__(self, *a):
                 return False
 
-        intentos, arranques = [], []
+        intentos = []
 
         def peticion(ruta, cuerpo=None, timeout=5):
             intentos.append(ruta)
@@ -131,38 +132,19 @@ class Textos(unittest.TestCase):
                 raise urllib.error.URLError('conexión rechazada')
             return Respuesta()
 
-        viejos = ia._peticion, ia.arrancar_ollama
-        ia._peticion, ia.arrancar_ollama = peticion, lambda: arranques.append(1) or True
+        viejo, config = ia._peticion, dict(ia.CONFIG)
+        ia._peticion = peticion
+        ia.CONFIG.update(proveedor='gemini', clave='prueba')
         try:
             self.assertEqual(ia.chat('m', []), 'ok')
-            self.assertEqual((len(intentos), len(arranques)), (2, 1))
+            self.assertEqual(len(intentos), 2)
             intentos.clear()
             with self.assertRaises(ia.SinConexion):  # la reserva de fondo no reintenta
                 ia.chat('m', [], fondo=True)
         finally:
-            ia._peticion, ia.arrancar_ollama = viejos
-
-    def test_opciones_fijas(self):
-        # Mismo num_ctx y num_thread en todas las llamadas: si cambian, Ollama recarga el modelo.
-        enviados = []
-
-        class Respuesta:
-            def __enter__(self):
-                return iter([b'{"message": {"content": "ok"}, "done": true}'])
-
-            def __exit__(self, *a):
-                return False
-
-        viejo = ia._peticion
-        ia._peticion = lambda ruta, cuerpo=None, timeout=5: (enviados.append(cuerpo), Respuesta())[1]
-        try:
-            ia.chat('m', [], opciones={'num_ctx': 2048, 'num_predict': 10})
-            ia.chat('m', [], opciones={'temperature': 0})
-        finally:
             ia._peticion = viejo
-        for c in enviados:
-            self.assertEqual(c['options']['num_ctx'], ia.CONTEXTO)
-            self.assertEqual(c['options']['num_thread'], ia.HILOS)
+            ia.CONFIG.clear()
+            ia.CONFIG.update(config)
 
 
 if __name__ == '__main__':

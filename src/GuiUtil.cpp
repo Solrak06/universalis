@@ -690,6 +690,55 @@ void cambiarIcono(HWND boton, Icono icono) {
     InvalidateRect(boton, NULL, TRUE);
 }
 
+// Rectangulo redondeado con bordes suavizados (GDI+). Mismas coordenadas que
+// RoundRect de GDI: derecha/abajo exclusivos y «diam» es el diametro de la esquina.
+static void redondeadoSuave(HDC dc, int l, int t, int r, int b, int diam,
+                            COLORREF fondo, bool conFondo, COLORREF borde) {
+    const int w = r - l - 1, h = b - t - 1;
+    if (w <= 0 || h <= 0) return;
+    int d = diam;
+    if (d > w) d = w;
+    if (d > h) d = h;
+    Gdiplus::Graphics g(dc);
+    g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+    Gdiplus::GraphicsPath camino;
+    if (d < 2) {
+        camino.AddRectangle(Gdiplus::Rect(l, t, w, h));
+    } else {
+        camino.AddArc(l, t, d, d, 180.0f, 90.0f);
+        camino.AddArc(l + w - d, t, d, d, 270.0f, 90.0f);
+        camino.AddArc(l + w - d, t + h - d, d, d, 0.0f, 90.0f);
+        camino.AddArc(l, t + h - d, d, d, 90.0f, 90.0f);
+        camino.CloseFigure();
+    }
+    if (conFondo) {
+        Gdiplus::SolidBrush brocha(Gdiplus::Color(255, GetRValue(fondo), GetGValue(fondo), GetBValue(fondo)));
+        g.FillPath(&brocha, &camino);
+    }
+    Gdiplus::Pen lapiz(Gdiplus::Color(255, GetRValue(borde), GetGValue(borde), GetBValue(borde)), 1.0f);
+    g.DrawPath(&lapiz, &camino);
+}
+
+// Sustituto directo de RoundRect: usa la brocha y el lapiz seleccionados en el DC,
+// pero con los bordes suavizados. Con lapices gruesos o especiales, el RoundRect de siempre.
+void roundRectSuave(HDC dc, int l, int t, int r, int b, int dw, int dh) {
+    LOGBRUSH lb;
+    LOGPEN lp;
+    if (GetObjectW(GetCurrentObject(dc, OBJ_BRUSH), sizeof(lb), &lb) != (int)sizeof(lb) ||
+        GetObjectW(GetCurrentObject(dc, OBJ_PEN), sizeof(lp), &lp) != (int)sizeof(lp) ||
+        lp.lopnWidth.x > 1 || (lb.lbStyle != BS_SOLID && lb.lbStyle != BS_NULL) ||
+        (lp.lopnStyle != PS_SOLID && lp.lopnStyle != PS_NULL)) {
+        ::RoundRect(dc, l, t, r, b, dw, dh);
+        return;
+    }
+    const bool conFondo = lb.lbStyle == BS_SOLID;
+    if (lp.lopnStyle == PS_NULL) {
+        if (conFondo) redondeadoSuave(dc, l, t, r - 1, b - 1, dw, lb.lbColor, true, lb.lbColor);
+    } else {
+        redondeadoSuave(dc, l, t, r, b, dw, lb.lbColor, conFondo, lp.lopnColor);
+    }
+}
+
 void dibujarBoton(const DRAWITEMSTRUCT* di) {
     if (!di || di->CtlType != ODT_BUTTON) return;
 
@@ -742,23 +791,15 @@ void dibujarBoton(const DRAWITEMSTRUCT* di) {
         borde = t.borde;
     }
 
-    HBRUSH brocha = CreateSolidBrush(fondo);
-    HPEN lapiz = CreatePen(PS_SOLID, 1, borde);
-    HGDIOBJ brochaVieja = SelectObject(di->hDC, brocha);
-    HGDIOBJ lapizViejo = SelectObject(di->hDC, lapiz);
-    RoundRect(di->hDC, di->rcItem.left, di->rcItem.top, di->rcItem.right, di->rcItem.bottom,
-              escalar(12), escalar(12));
-    SelectObject(di->hDC, brochaVieja);
-    SelectObject(di->hDC, lapizViejo);
-    DeleteObject(brocha);
-    DeleteObject(lapiz);
+    redondeadoSuave(di->hDC, di->rcItem.left, di->rcItem.top, di->rcItem.right, di->rcItem.bottom,
+                    escalar(12), fondo, true, borde);
 
+    // Foco de teclado: un anillo interior suave en vez del rectangulo punteado.
     if (foco && !desactivado) {
-        RECT focoRect = di->rcItem;
-        InflateRect(&focoRect, -4, -4);
-        SetTextColor(di->hDC, texto);
-        SetBkColor(di->hDC, fondo);
-        DrawFocusRect(di->hDC, &focoRect);
+        const COLORREF anillo = destacado ? mezclar(fondo, RGB(255, 255, 255), 0.55)
+                                          : mezclar(fondo, t.acento, 0.55);
+        redondeadoSuave(di->hDC, di->rcItem.left + 2, di->rcItem.top + 2, di->rcItem.right - 2,
+                        di->rcItem.bottom - 2, escalar(12) - 4, fondo, false, anillo);
     }
 
     // Icono y texto se centran juntos; sin texto, el icono va solo en el centro.
@@ -802,16 +843,8 @@ void dibujarBoton(const DRAWITEMSTRUCT* di) {
 // ------------------------------------------------------------------ dibujo
 
 void panelRedondeado(HDC dc, const RECT& r, COLORREF fondo, COLORREF borde, int radio) {
-    HBRUSH brocha = CreateSolidBrush(fondo);
-    HPEN lapiz = CreatePen(PS_SOLID, 1, borde);
-    HGDIOBJ bv = SelectObject(dc, brocha);
-    HGDIOBJ lv = SelectObject(dc, lapiz);
     radio = radioEstilo(radio);
-    RoundRect(dc, r.left, r.top, r.right, r.bottom, radio, radio);
-    SelectObject(dc, bv);
-    SelectObject(dc, lv);
-    DeleteObject(brocha);
-    DeleteObject(lapiz);
+    redondeadoSuave(dc, r.left, r.top, r.right, r.bottom, radio, fondo, true, borde);
 }
 
 void marcoAlrededorDe(HDC dc, HWND control, COLORREF borde, int radio, int margen) {
@@ -822,13 +855,7 @@ void marcoAlrededorDe(HDC dc, HWND control, COLORREF borde, int radio, int marge
     MapWindowPoints(NULL, padre, (POINT*)&r, 2);
     InflateRect(&r, margen, margen);
 
-    HPEN lapiz = CreatePen(PS_SOLID, 1, borde);
-    HGDIOBJ bv = SelectObject(dc, GetStockObject(NULL_BRUSH));
-    HGDIOBJ lv = SelectObject(dc, lapiz);
-    RoundRect(dc, r.left, r.top, r.right, r.bottom, radio, radio);
-    SelectObject(dc, bv);
-    SelectObject(dc, lv);
-    DeleteObject(lapiz);
+    redondeadoSuave(dc, r.left, r.top, r.right, r.bottom, radio, borde, false, borde);
 }
 
 void barraProgresoDibujada(HDC dc, const RECT& r, double porcentaje, COLORREF color,
@@ -837,22 +864,12 @@ void barraProgresoDibujada(HDC dc, const RECT& r, double porcentaje, COLORREF co
     if (porcentaje > 100) porcentaje = 100;
     int radio = (r.bottom - r.top);
 
-    HBRUSH bFondo = CreateSolidBrush(fondo);
-    HGDIOBJ bv = SelectObject(dc, bFondo);
-    HGDIOBJ lv = SelectObject(dc, GetStockObject(NULL_PEN));
-    RoundRect(dc, r.left, r.top, r.right + 1, r.bottom + 1, radio, radio);
-    SelectObject(dc, bv);
-    DeleteObject(bFondo);
+    redondeadoSuave(dc, r.left, r.top, r.right, r.bottom, radio, fondo, true, fondo);
 
     int ancho = (int)((r.right - r.left) * (porcentaje / 100.0));
     if (ancho > 2) {
-        HBRUSH bColor = CreateSolidBrush(color);
-        HGDIOBJ bv2 = SelectObject(dc, bColor);
-        RoundRect(dc, r.left, r.top, r.left + ancho + 1, r.bottom + 1, radio, radio);
-        SelectObject(dc, bv2);
-        DeleteObject(bColor);
+        redondeadoSuave(dc, r.left, r.top, r.left + ancho, r.bottom, radio, color, true, color);
     }
-    SelectObject(dc, lv);
 }
 
 void textoSeccion(HDC dc, const RECT& r, const std::wstring& texto) {
@@ -910,15 +927,7 @@ int pastilla(HDC dc, int x, int y, int alto, const std::wstring& texto, COLORREF
     r.bottom = y + alto;
 
     COLORREF fondo = mezclar(tema().panel, color, tema().oscuro ? 0.22 : 0.16);
-    HBRUSH brocha = CreateSolidBrush(fondo);
-    HPEN lapiz = CreatePen(PS_SOLID, 1, mezclar(fondo, color, 0.5));
-    HGDIOBJ bv = SelectObject(dc, brocha);
-    HGDIOBJ lv = SelectObject(dc, lapiz);
-    RoundRect(dc, r.left, r.top, r.right, r.bottom, alto, alto);
-    SelectObject(dc, bv);
-    SelectObject(dc, lv);
-    DeleteObject(brocha);
-    DeleteObject(lapiz);
+    redondeadoSuave(dc, r.left, r.top, r.right, r.bottom, alto, fondo, true, mezclar(fondo, color, 0.5));
 
     SetBkMode(dc, TRANSPARENT);
     SetTextColor(dc, color);
@@ -1637,6 +1646,12 @@ bool leerValores(HWND ventana, EstadoFormulario* estado) {
             std::wstring limpio = texto;
             for (size_t k = 0; k < limpio.size(); ++k) {
                 if (limpio[k] == L',') limpio[k] = L'.';
+            }
+            while (!limpio.empty() && iswspace(limpio.back())) limpio.pop_back();
+            while (!limpio.empty() && iswspace(limpio.front())) limpio.erase(limpio.begin());
+            if (limpio.empty() && campo.opcional) {
+                campo.valor.clear();
+                continue;
             }
             wchar_t* fin = NULL;
             double valor = wcstod(limpio.c_str(), &fin);

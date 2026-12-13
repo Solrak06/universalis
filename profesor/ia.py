@@ -1,20 +1,18 @@
 """Profesor con IA: genera preguntas por lotes, resuelve dudas, resume y corrige.
 
-Habla con un servidor de modelos de lenguaje de uno de estos dos tipos:
+Habla con un modelo de lenguaje por la API de chat de OpenAI (`/chat/completions`):
 
-- «ollama» (por defecto): Ollama en http://127.0.0.1:11434. El modelo se mantiene cargado
-  (`keep_alive`) para no pagar la carga en cada pregunta.
-- «openai»: cualquier servidor compatible con la API de chat de OpenAI (`/v1/chat/completions`):
-  LM Studio, llama.cpp (`llama-server`), vLLM, LocalAI, Jan, text-generation-webui, OpenAI,
-  OpenRouter, Groq, Mistral, DeepSeek…
+- «gemini» (por defecto): Google Gemini, con una clave de Google AI Studio
+  (https://aistudio.google.com/apikey). Usa su punto de acceso compatible con OpenAI.
+- «openai»: cualquier otro servicio o servidor compatible (OpenAI, OpenRouter, Groq, LM Studio…).
 
+Universalis ya no usa Ollama (gastaba demasiada CPU y memoria en este equipo).
 Se elige con el archivo `datos/ia.json` (ver CONECTAR_IA.md) o con variables de entorno. Todo usa
 solo la biblioteca estándar de Python.
 """
 import json
 import os
 import re
-import subprocess
 import threading
 import time
 import urllib.error
@@ -24,29 +22,23 @@ from pathlib import Path
 
 from texto import clave, frases, sin_tildes, terminos
 
-URL = os.environ.get('UNIVERSALIS_OLLAMA', 'http://127.0.0.1:11434')
-MANTENER = '30m'
-# Opciones fijas en TODAS las llamadas a Ollama: si `num_ctx` o `num_thread` cambian de una petición a otra,
-# Ollama vuelve a cargar el modelo (más de un minuto en CPU). Con casi todos los hilos lógicos genera
-# ~50 % más rápido que con el valor por defecto (medido con gemma4 en un i7 de 12 hilos); se dejan dos
-# libres para que la ventana y el motor no se queden sin CPU mientras la IA trabaja de fondo.
-CONTEXTO = 8192
-HILOS = int(os.environ.get('UNIVERSALIS_HILOS') or 0) or max(2, (os.cpu_count() or 4) - 2)
-FIJAS = {'num_ctx': CONTEXTO, 'num_thread': HILOS}
-PREFERIDOS = ('gemma4', 'gemma3', 'qwen3', 'qwen2.5', 'llama3.1', 'mistral', 'gemma', 'llama3', 'phi')
+GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/openai'
+GEMINI_MODELO = 'gemini-2.5-flash'
+URL = GEMINI_URL
+PREFERIDOS = ('gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-3', 'gemini-2.0-flash', 'gemini')
 
-# Conexión elegida (la rellena `configurar`). Con el archivo ausente todo queda como siempre: Ollama local.
-PROVEEDORES = ('ollama', 'openai')
+# Conexión elegida (la rellena `configurar`). Sin archivo: Gemini (hace falta poner la clave).
+PROVEEDORES = ('gemini', 'openai')
 CONFIG = {
-    'proveedor': 'ollama',  # 'ollama' u 'openai' (cualquier servidor compatible con la API de OpenAI)
-    'nombre': '',           # cómo se llama en los mensajes («LM Studio»); vacío: «Ollama» o «el servidor de IA»
-    'url': '',              # vacío: la de Ollama, o http://127.0.0.1:1234/v1 (LM Studio) con 'openai'
+    'proveedor': 'gemini',  # 'gemini' u 'openai' (cualquier servidor compatible con la API de OpenAI)
+    'nombre': '',           # cómo se llama en los mensajes; vacío: «Gemini» o «el servidor de IA»
+    'url': '',              # vacío: la de Gemini
     'clave': '',            # clave de la API (Authorization: Bearer …); «env:NOMBRE» la lee de una variable
     'modelo': '',           # modelo preferido (si la app no tiene otro elegido)
-    'modelos': [],          # con 'openai': limita la lista de modelos que se ofrecen en la app
-    'json': 'esquema',      # con 'openai': 'esquema' (json_schema), 'objeto' (json_object) o 'texto' (solo el prompt)
-    'max_tokens': True,     # con 'openai': mandar el límite de tokens de cada respuesta
-    'razonamiento': '',     # con 'openai': «reasoning_effort» ('none', 'low'…) para modelos que piensan antes
+    'modelos': [],          # limita la lista de modelos que se ofrecen en la app
+    'json': 'esquema',      # 'esquema' (json_schema), 'objeto' (json_object) o 'texto' (solo el prompt)
+    'max_tokens': True,     # mandar el límite de tokens de cada respuesta
+    'razonamiento': '',     # «reasoning_effort» ('none', 'low'…) para modelos que piensan antes
     'cabeceras': {},        # cabeceras HTTP extra (p. ej. las que pide OpenRouter)
     'tiempo': 240,          # segundos de espera de la conexión
 }
@@ -71,7 +63,7 @@ def configurar(ruta=None):
     """Lee `ia.json` (si existe) y las variables de entorno. Devuelve la configuración en uso.
 
     Prioridad: variables de entorno > ia.json > valores por defecto. Un archivo con errores no rompe nada:
-    se usa Ollama local y el motivo queda en CONFIG['aviso']."""
+    se usa Gemini y el motivo queda en CONFIG['aviso']."""
     global URL, _RUTA_CONFIG
     if ruta is not None:
         _RUTA_CONFIG = Path(ruta)
@@ -82,13 +74,15 @@ def configurar(ruta=None):
             if not isinstance(datos, dict):
                 raise ValueError('debe ser un objeto JSON { … }')
         except (OSError, ValueError) as e:
-            datos, aviso = {}, f'No he podido leer {_RUTA_CONFIG.name}: {e}. Uso Ollama en este equipo.'
+            datos, aviso = {}, f'No he podido leer {_RUTA_CONFIG.name}: {e}. Uso Gemini.'
     entorno = {'proveedor': 'UNIVERSALIS_IA_PROVEEDOR', 'url': 'UNIVERSALIS_IA_URL', 'clave': 'UNIVERSALIS_IA_CLAVE',
                'modelo': 'UNIVERSALIS_IA_MODELO', 'nombre': 'UNIVERSALIS_IA_NOMBRE'}
     for campo, variable in entorno.items():
         if os.environ.get(variable):
             datos[campo] = os.environ[variable]
-    nueva = {'proveedor': 'ollama', 'nombre': '', 'url': '', 'clave': '', 'modelo': '', 'modelos': [], 'json': 'esquema',
+    if not datos.get('clave') and os.environ.get('GEMINI_API_KEY'):
+        datos['clave'] = os.environ['GEMINI_API_KEY']
+    nueva = {'proveedor': 'gemini', 'nombre': '', 'url': '', 'clave': '', 'modelo': '', 'modelos': [], 'json': 'esquema',
              'max_tokens': True, 'razonamiento': '', 'cabeceras': {}, 'tiempo': 240}
     for campo in nueva:
         if campo in datos and datos[campo] is not None:
@@ -96,10 +90,15 @@ def configurar(ruta=None):
     nueva['proveedor'] = str(nueva['proveedor']).strip().lower()
     if nueva['proveedor'] in ('lmstudio', 'llamacpp', 'vllm', 'compatible', 'openai-compatible'):
         nueva['proveedor'] = 'openai'
-    if nueva['proveedor'] not in PROVEEDORES:
-        aviso = f'Proveedor de IA desconocido: «{nueva["proveedor"]}» (usa "ollama" u "openai"). Uso Ollama.'
-        nueva['proveedor'] = 'ollama'
-    clave_ = str(nueva['clave'] or '')
+    if nueva['proveedor'] in ('google', 'google-gemini'):
+        nueva['proveedor'] = 'gemini'
+    if nueva['proveedor'] == 'ollama':
+        # Ollama ya no se usa: un ia.json antiguo pasa a Gemini (sus campos de Ollama no sirven)
+        nueva.update(proveedor='gemini', url='', modelo='', modelos=[], nombre='')
+    elif nueva['proveedor'] not in PROVEEDORES:
+        aviso = f'Proveedor de IA desconocido: «{nueva["proveedor"]}» (usa "gemini" u "openai"). Uso Gemini.'
+        nueva['proveedor'] = 'gemini'
+    clave_ = str(nueva['clave'] or '').strip()
     if clave_.startswith('env:'):
         clave_ = os.environ.get(clave_[4:].strip(), '')
     nueva['clave'] = clave_
@@ -114,8 +113,13 @@ def configurar(ruta=None):
         nueva['tiempo'] = max(10, int(nueva['tiempo']))
     except (TypeError, ValueError):
         nueva['tiempo'] = 240
-    if nueva['proveedor'] == 'ollama':
-        nueva['url'] = str(nueva['url'] or os.environ.get('UNIVERSALIS_OLLAMA') or 'http://127.0.0.1:11434')
+    if nueva['proveedor'] == 'gemini':
+        nueva['url'] = str(nueva['url'] or GEMINI_URL)
+        nueva['nombre'] = nueva['nombre'] or 'Gemini'
+        nueva['modelo'] = nueva['modelo'] or GEMINI_MODELO
+        # Los Gemini 2.5 piensan antes de contestar: con poco razonamiento responden antes y no se
+        # comen el límite de tokens pensando
+        nueva['razonamiento'] = nueva['razonamiento'] or 'low'
     else:
         nueva['url'] = str(nueva['url'] or 'http://127.0.0.1:1234/v1')
     nueva['url'] = nueva['url'].rstrip('/')
@@ -126,13 +130,18 @@ def configurar(ruta=None):
     return CONFIG
 
 
-def es_ollama():
-    return CONFIG.get('proveedor', 'ollama') == 'ollama'
+def es_gemini():
+    return CONFIG.get('proveedor', 'gemini') == 'gemini'
+
+
+def sin_clave():
+    """Gemini sin clave puesta: hay que pedírsela al estudiante."""
+    return es_gemini() and not CONFIG.get('clave')
 
 
 def nombre_servidor():
     """Cómo se llama el servidor de IA en los mensajes al estudiante."""
-    return CONFIG.get('nombre') or ('Ollama' if es_ollama() else 'el servidor de IA')
+    return CONFIG.get('nombre') or ('Gemini' if es_gemini() else 'el servidor de IA')
 
 
 def _cabeceras():
@@ -155,22 +164,10 @@ _NO_CHAT = re.compile(r'embed|llava|vision|whisper|tts|dall-e|moderation|rerank|
 
 
 def modelos(timeout=2.0):
-    """Modelos de texto disponibles, o None si el servidor no responde."""
-    if not es_ollama():
-        return _modelos_openai(timeout)
-    try:
-        with _peticion('/api/tags', timeout=timeout) as r:
-            datos = json.load(r)
-    except (urllib.error.URLError, OSError, ValueError):
+    """Modelos de texto disponibles, o None si el servidor no responde (o falta la clave de Gemini)."""
+    if sin_clave():
         return None
-    nombres = []
-    for m in datos.get('models', []):
-        nombre = m.get('name', '')
-        familias = ' '.join(m.get('details', {}).get('families') or [])
-        if 'embed' in nombre or 'llava' in nombre or 'clip' in familias and 'llava' in nombre:
-            continue
-        nombres.append(nombre)
-    return nombres
+    return _modelos_openai(timeout)
 
 
 def _modelos_openai(timeout):
@@ -188,8 +185,19 @@ def _modelos_openai(timeout):
         return None
     servidos = [str(m.get('id', '')) for m in (datos.get('data') or []) if isinstance(m, dict) and m.get('id')]
     servidos = [m for m in servidos if not _NO_CHAT.search(m)]
-    if fijos:  # el usuario ha dicho qué modelos quiere ver: solo esos (los que el servidor no tenga, también)
+    if es_gemini():
+        # Gemini los llama «models/gemini-2.5-flash»; solo los de chat estables (sin previas ni variantes raras)
+        servidos = [m[7:] if m.startswith('models/') else m for m in servidos]
+        servidos = [m for m in servidos if m.startswith('gemini') and not re.search(r'live|tts|image|embed|exp|learnlm|nano', m)]
+        orden = {m: k for k, m in enumerate(PREFERIDOS)}
+        servidos.sort(key=lambda m: (min((orden[p] for p in orden if m.startswith(p)), default=99), 'preview' in m, m))
+        servidos = servidos[:6]
+        if CONFIG.get('modelo') and CONFIG['modelo'] not in servidos:
+            servidos.insert(0, CONFIG['modelo'])
+    if fijos and not es_gemini():  # el usuario ha dicho qué modelos quiere ver: solo esos
         return fijos
+    if es_gemini() and CONFIG.get('modelos'):
+        return [str(m) for m in CONFIG['modelos']]
     return servidos
 
 
@@ -207,57 +215,19 @@ def modelo_recomendado(disponibles, preferido=''):
     return disponibles[0]
 
 
-def ejecutable_ollama():
-    candidatos = [Path(os.environ.get('LOCALAPPDATA', '')) / 'Programs' / 'Ollama' / 'ollama.exe',
-                  Path(os.environ.get('ProgramFiles', 'C:/Program Files')) / 'Ollama' / 'ollama.exe']
-    for c in candidatos:
-        if c.is_file():
-            return c
-    return None
-
-
 def instalado():
-    """Hay algo que se pueda «iniciar» desde la app: Ollama instalado, o un servidor externo configurado
-    (en ese caso «Iniciar» solo vuelve a comprobar la conexión: ese servidor lo arranca el usuario)."""
-    return ejecutable_ollama() is not None if es_ollama() else True
-
-
-def arrancar_ollama():
-    """Lanza `ollama serve` en segundo plano. Devuelve True si queda respondiendo."""
-    if modelos(1.0) is not None:
-        return True
-    exe = ejecutable_ollama()
-    if not exe:
-        return False
-    flags = 0x08000000 | 0x00000008  # CREATE_NO_WINDOW | DETACHED_PROCESS
-    subprocess.Popen([str(exe), 'serve'], creationflags=flags, close_fds=True,
-                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    for _ in range(30):
-        time.sleep(0.5)
-        if modelos(1.0) is not None:
-            return True
-    return False
+    """Hay IA configurada que se puede conectar (con Gemini, aunque falte la clave: se pide en la app)."""
+    return True
 
 
 def arrancar():
-    """Deja la IA respondiendo: con Ollama lo arranca; con otro servidor solo comprueba que conteste."""
-    if es_ollama():
-        return arrancar_ollama()
-    return modelos(4.0) is not None
+    """Comprueba que la IA conteste (los servicios en la nube no se arrancan desde aquí)."""
+    return modelos(6.0) is not None
 
 
 def precalentar(modelo):
-    """Carga el modelo en memoria sin generar nada (la primera carga tarda ~30 s). Con un servidor externo
-    no se hace nada: cada uno gestiona sus modelos (y en un servicio de pago costaría dinero)."""
-    if not es_ollama():
-        return True
-    try:
-        with _peticion('/api/generate', {'model': modelo, 'prompt': '', 'keep_alive': MANTENER, 'options': FIJAS},
-                       timeout=240) as r:
-            r.read()
-        return True
-    except (urllib.error.URLError, OSError):
-        return False
+    """Nada que cargar: el modelo vive en el servicio."""
+    return True
 
 
 # Prioridades: lo que pide el estudiante (primer plano) va antes que el trabajo de fondo (preparar
@@ -305,11 +275,10 @@ def chat(modelo, mensajes, formato=None, opciones=None, al_recibir=None, cancela
         try:
             return _chat(modelo, mensajes, formato, opciones, al_recibir, cancelar, limite, fondo)
         except SinConexion:
-            # Ollama se cierra a veces solo: lo que pide el estudiante no debería fallar por eso. Se arranca y
-            # se reintenta una vez (la reserva de fondo no: ya lo intentará más tarde).
-            # (un servidor externo no se puede arrancar desde aquí: el error se da tal cual)
-            if fondo or (cancelar is not None and cancelar.is_set()) or not es_ollama() or not arrancar_ollama():
+            # Un corte de red puntual: lo que pide el estudiante se reintenta una vez (la reserva de fondo no)
+            if fondo or (cancelar is not None and cancelar.is_set()):
                 raise
+            time.sleep(1.0)
             return _chat(modelo, mensajes, formato, opciones, al_recibir, cancelar, limite, fondo)
     finally:
         if not fondo:
@@ -319,42 +288,9 @@ def chat(modelo, mensajes, formato=None, opciones=None, al_recibir=None, cancela
 
 
 def _chat(modelo, mensajes, formato, opciones, al_recibir, cancelar, limite, fondo):
-    if not es_ollama():
-        return _chat_openai(modelo, mensajes, formato, opciones, al_recibir, cancelar, limite, fondo)
-    cuerpo = {'model': modelo, 'messages': mensajes, 'stream': True, 'think': False,
-              'keep_alive': MANTENER, 'options': {'temperature': 0.4, **(opciones or {}), **FIJAS}}
-    if formato:
-        cuerpo['format'] = formato
-    inicio = time.monotonic()
-    trozos = []
-    nombre = nombre_servidor()
-    try:
-        with _peticion('/api/chat', cuerpo, timeout=CONFIG.get('tiempo', 240)) as r:
-            for linea in r:
-                if (cancelar is not None and cancelar.is_set()) or (fondo and _en_primer_plano):
-                    raise Cancelado()  # al cerrar la conexión, Ollama deja de generar
-                if time.monotonic() - inicio > limite:
-                    raise ErrorIA(f'{nombre} está tardando demasiado. Vuelve a intentarlo en un momento.')
-                if not linea.strip():
-                    continue
-                item = json.loads(linea)
-                if item.get('error'):
-                    raise ErrorIA(item['error'])
-                trozos.append(item.get('message', {}).get('content', ''))
-                if al_recibir:
-                    al_recibir(''.join(trozos))
-                if item.get('done'):
-                    if item.get('done_reason') == 'length':
-                        raise ErrorIA('La respuesta de la IA se cortó antes de terminar.')
-                    return ''.join(trozos)
-    except urllib.error.HTTPError as e:
-        detalle = e.read().decode('utf-8', 'replace')
-        raise ErrorIA(f'{nombre} devolvió un error: {detalle[:200]}') from e
-    except (urllib.error.URLError, ConnectionError, TimeoutError, OSError) as e:
-        if not trozos:
-            raise SinConexion(f'No puedo hablar con {nombre}. Comprueba que está abierto.') from e
-        raise ErrorIA(f'No puedo hablar con {nombre}. Comprueba que está abierto.') from e
-    raise ErrorIA(f'{nombre} cerró la conexión sin terminar la respuesta.')
+    if sin_clave():
+        raise ErrorIA('Falta la clave de Gemini. Pulsa «Conectar Gemini» en el profesor para ponerla.')
+    return _chat_openai(modelo, mensajes, formato, opciones, al_recibir, cancelar, limite, fondo)
 
 
 # ------------------------------------------------ servidores compatibles con la API de OpenAI
@@ -399,7 +335,7 @@ def _error_http(e, nombre):
     pista = {401: ' Revisa la clave de la API («clave» en ia.json).',
              403: ' Esa clave no tiene permiso para ese modelo.',
              404: ' Revisa la dirección («url», normalmente acaba en /v1) y el nombre del modelo.',
-             429: ' Has llegado al límite de peticiones del servicio: espera un poco.'}.get(e.code, '')
+             429: ' Has llegado al límite de peticiones del servicio: espera un minuto (o elige otro modelo).'}.get(e.code, '')
     if e.code == 400 and 'response_format' in detalle:
         pista = ' Este servidor no admite respuestas con esquema: pon "json": "objeto" (o "texto") en ia.json.'
     return ErrorIA(f'{nombre} devolvió un error ({e.code}): {detalle[:200]}.{pista}'.replace('..', '.'))
@@ -410,6 +346,9 @@ def _chat_openai(modelo, mensajes, formato, opciones, al_recibir, cancelar, limi
     cuerpo = {'model': modelo, 'messages': mensajes, 'stream': True, 'temperature': op['temperature']}
     if CONFIG.get('max_tokens', True) and op.get('num_predict'):
         cuerpo['max_tokens'] = int(op['num_predict'])
+        if es_gemini():
+            # En Gemini el razonamiento cuenta dentro del límite: margen para que no corte la respuesta
+            cuerpo['max_tokens'] = 2 * int(op['num_predict']) + 2048
     if CONFIG.get('razonamiento'):
         cuerpo['reasoning_effort'] = CONFIG['razonamiento']
     if formato:

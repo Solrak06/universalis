@@ -1,36 +1,11 @@
 # Universalis · Gestor de Asignaturas
 
-> **Novedad (diciembre de 2026): Universalis está reescrito en JavaScript** (Electron), con una interfaz
-> nueva, un profesor ilustrado y animado y las mismas funciones de estudio, más pulidas. Usa **los mismos
-> datos** que la versión anterior (`datos/asignaturas.json` y `datos/profesor/`), así que no se pierde nada.
->
-> - **Abrir:** doble clic en `Universalis.bat` (o en el icono «Universalis» del Escritorio; si no está,
->   `crear_acceso_directo.bat` lo crea). La primera vez, si falta Electron, se instala solo con `npm install`
->   (hace falta [Node.js](https://nodejs.org)).
-> - **Código:** `app/` — `app/main/` (datos, motor del profesor, IA) y `app/renderer/` (interfaz en HTML,
->   CSS y JavaScript sin framework).
-> - **Pruebas:** `cd app` y `npm test` (trabajan sobre copias temporales, nunca sobre tus datos).
-> - **Versión anterior (C++):** sigue aquí, intacta: `Gestor clasico.bat`. Todo lo que viene debajo describe
->   esa versión clásica, cuyo formato de datos comparte la nueva.
->
-> | Pantalla | Qué hay |
-> |---|---|
-> | Inicio | Media del expediente, próxima prueba, estudio de hoy, semana, próximas pruebas, tus asignaturas |
-> | Asignaturas | Ficha de cada asignatura, pruebas y notas editables, «¿Y si…?» para simular la nota |
-> | Calendario | Mes completo con días de clase; arrastra una prueba para cambiarla de día |
-> | Profesor | Plan de hoy, tests (simulacro, repaso, mis fallos), tarjetas con repaso espaciado, desarrollo, lector de apuntes, resúmenes, mapas, buscador y glosario, progreso y logros. Con IA: dudas y explicaciones |
-> | Concentración | Pomodoro en la barra lateral, ambientes sonoros generados en el ordenador, modo enfoque y respiración guiada |
-> | Ajustes | Tema claro/oscuro/Windows, color, paleta, marco, fondo, letra, IA, copias de seguridad, informe |
->
-> Atajos: `Ctrl+K` buscar o ir a cualquier sitio · `Ctrl+1…5` pantallas · `Ctrl+N` nueva prueba ·
-> `Ctrl+P` profesor · `Ctrl+Z` deshacer · `F1` ayuda · `F11` pantalla completa.
-
 Programa en C++17 para llevar el control del curso: calendario de exámenes, desglose de
 notas con ponderaciones, nota media por asignatura y acceso directo a las carpetas de
 temario y prácticas. Exporta además un informe HTML.
 
 Lo último que ha cambiado está en [NOVEDADES.md](NOVEDADES.md); el profesor con IA se explica en
-[PROFESOR.md](PROFESOR.md), y cómo conectarle tu propio modelo de IA (Ollama, LM Studio, llama.cpp, OpenAI,
+[PROFESOR.md](PROFESOR.md), y cómo conectarle la IA (Gemini por defecto, o LM Studio, llama.cpp, OpenAI,
 OpenRouter…) en [CONECTAR_IA.md](CONECTAR_IA.md).
 
 Viene en **dos versiones que comparten el mismo código y el mismo fichero de datos**:
@@ -45,8 +20,8 @@ Tampoco usa `<filesystem>`, así que compila con cualquier compilador desde **C+
 (probado con `-std=c++11`, `c++14` y `c++17`).
 
 **Requisitos del Profesor** (la parte de estudio con IA): Python 3.10 o posterior con `pypdfium2` y
-`pillow` (`python -m pip install pypdfium2 pillow`) y, para las funciones de IA, un servidor de modelos:
-[Ollama](https://ollama.com) en tu equipo (lo que se usa por defecto) o cualquiera compatible con la API
+`pillow` (`python -m pip install pypdfium2 pillow`) y, para las funciones de IA, una IA:
+**Google Gemini** (por defecto, con una clave gratuita de Google AI Studio) o cualquiera compatible con la API
 de OpenAI (ver [CONECTAR_IA.md](CONECTAR_IA.md)). Sin IA el Profesor también funciona en modo Rápido.
 
 ## Arranque rápido (sin abrir Code::Blocks)
@@ -110,8 +85,8 @@ primera columna. El **calendario solo marca las pruebas evaluables**, nada más.
 
 ## El profesor
 
-El botón **Estudiar con el Profesor** abre un tutor de la asignatura elegida que trabaja solo con su
-carpeta **Temario** y una IA: Ollama en tu equipo por defecto (tus apuntes no salen del ordenador) u otro
+El botón **Estudiar** de la barra de arriba abre un tutor de la asignatura elegida que trabaja solo con su
+carpeta **Temario** y una IA: Google Gemini por defecto («Conectar Gemini» pide la clave) u otro
 servidor que elijas (ver [CONECTAR_IA.md](CONECTAR_IA.md)):
 
 - **Plan para hoy** según el calendario de pruebas, tus tarjetas, tus fallos y tus temas flojos, con

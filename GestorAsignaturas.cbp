@@ -75,6 +75,8 @@
         <Unit filename="src/GuiProfesorComandos.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
         <Unit filename="src/GuiProfesorTemario.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
         <Unit filename="src/GuiProfesorAmbiente.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
+        <Unit filename="src/GuiNav.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
+        <Unit filename="src/Spotify.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
         <Unit filename="src/Musica.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
         <Unit filename="include/ProfesorMotor.hpp" />
         <Unit filename="src/ProfesorMotor.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>

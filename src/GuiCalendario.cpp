@@ -6,6 +6,9 @@
 #include <string>
 #include <vector>
 
+namespace gui { void roundRectSuave(HDC dc, int l, int t, int r, int b, int dw, int dh); }
+#define RoundRect gui::roundRectSuave
+
 namespace cal {
 
 namespace {

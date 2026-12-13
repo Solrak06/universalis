@@ -93,21 +93,46 @@ class ConexionIA(unittest.TestCase):
         self.ruta.write_text(json.dumps(datos), encoding='utf-8')
         return ia.configurar(self.ruta)
 
-    def test_sin_archivo_es_ollama(self):
-        c = ia.configurar(self.ruta)
-        self.assertEqual(c['proveedor'], 'ollama')
-        self.assertEqual(ia.URL, 'http://127.0.0.1:11434')
-        self.assertEqual(ia.nombre_servidor(), 'Ollama')
+    def test_sin_archivo_es_gemini_sin_clave(self):
+        clave = os.environ.pop('GEMINI_API_KEY', None)
+        try:
+            c = ia.configurar(self.ruta)
+        finally:
+            if clave is not None:
+                os.environ['GEMINI_API_KEY'] = clave
+        self.assertEqual(c['proveedor'], 'gemini')
+        self.assertEqual(ia.URL, ia.GEMINI_URL)
+        self.assertEqual(ia.nombre_servidor(), 'Gemini')
+        self.assertEqual(c['modelo'], ia.GEMINI_MODELO)
+        self.assertTrue(ia.sin_clave())
+        self.assertIsNone(ia.modelos())  # sin clave no se intenta conectar
+        with self.assertRaises(ia.ErrorIA):
+            ia.chat('m', [])
         self.assertEqual(c['aviso'], '')
 
-    def test_archivo_roto_avisa_y_usa_ollama(self):
+    def test_ollama_antiguo_pasa_a_gemini(self):
+        c = self.escribir({'proveedor': 'ollama', 'url': 'http://127.0.0.1:11434', 'modelo': 'gemma4'})
+        self.assertEqual(c['proveedor'], 'gemini')
+        self.assertEqual(ia.URL, ia.GEMINI_URL)
+        self.assertEqual(c['modelo'], ia.GEMINI_MODELO)
+
+    def test_archivo_roto_avisa_y_usa_gemini(self):
         self.ruta.write_text('{ esto no es json', encoding='utf-8')
         c = ia.configurar(self.ruta)
-        self.assertEqual(c['proveedor'], 'ollama')
+        self.assertEqual(c['proveedor'], 'gemini')
         self.assertIn('ia.json', c['aviso'])
         c = self.escribir({'proveedor': 'chatgpt-web'})
-        self.assertEqual(c['proveedor'], 'ollama')
+        self.assertEqual(c['proveedor'], 'gemini')
         self.assertIn('desconocido', c['aviso'])
+
+    def test_gemini_con_servidor_falso(self):
+        self.escribir({'proveedor': 'gemini', 'url': self.url, 'clave': 'secreta'})
+        self.assertFalse(ia.sin_clave())
+        texto = ia.chat('gemini-2.5-flash', [{'role': 'user', 'content': 'hola'}], opciones={'num_predict': 50})
+        self.assertEqual(texto, 'Hola, mundo')
+        cuerpo = Falso.recibidos[-1]
+        self.assertEqual(cuerpo.get('reasoning_effort'), 'low')
+        self.assertGreater(cuerpo.get('max_tokens', 0), 50)  # margen para el razonamiento
 
     def test_clave_desde_variable_de_entorno(self):
         os.environ['MI_CLAVE_PRUEBA'] = 'abc'
