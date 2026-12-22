@@ -18,6 +18,8 @@ public:
     bool guardar(const Curso& curso);
 
     static Curso cursoDeEjemplo();
+    // Asignaturas, tareas, plan, tiempo y perfil como texto (sin los ajustes): para saber si algo ha cambiado.
+    static std::string datos(const Curso& curso);
 
 private:
     std::string ruta_;

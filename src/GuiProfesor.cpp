@@ -178,6 +178,7 @@ void texto(HDC dc, HFONT f, COLORREF c, const std::wstring& t, RECT r, UINT flag
     SelectObject(dc, f);
     SetTextColor(dc, c);
     SetBkMode(dc, TRANSPARENT);
+    accesible::texto(r, t);
     DrawTextW(dc, t.c_str(), (int)t.size(), &r, flags | DT_NOPREFIX);
 }
 
@@ -233,7 +234,103 @@ std::wstring unaLinea(std::wstring t) {
     return t;
 }
 
-void zona(Estado* s, RECT r, int accion, int dato) { s->zonas.push_back({r, accion, dato}); }
+void zona(Estado* s, RECT r, int accion, int dato) {
+    if (accion == A_CERRAR) accesible::describir(accesible::BOTON, L"Cerrar");
+    else if (accion == A_MINIMIZAR) accesible::describir(accesible::BOTON, L"Minimizar");
+    else if (accion == A_PANTALLA_COMPLETA) accesible::describir(accesible::BOTON, s->pantallaCompleta ? L"Salir de pantalla completa" : L"Pantalla completa");
+    else if (accion == A_MAXIMIZAR) accesible::describir(accesible::BOTON, IsZoomed(s->ventana) ? L"Restaurar" : L"Maximizar");
+    else if (accion == A_BLOQUEO) accesible::describir(accesible::NADA);
+    accesible::zona(r, accion, dato, s->zonas.empty());
+    s->zonas.push_back({r, accion, dato});
+}
+
+// ------------------------------------------------------------------ teclado
+namespace {
+const int MARCA_ZONAS = -777;
+
+bool enfocable(Estado* s, const Zona& z) {
+    if (z.accion == A_NADA || z.accion == A_BLOQUEO || IsRectEmpty(&z.r)) return false;
+    RECT c;
+    GetClientRect(s->ventana, &c);  // el fondo de una capa no es un boton
+    return (long long)(z.r.right - z.r.left) * (z.r.bottom - z.r.top) * 10 < (long long)c.right * c.bottom * 4;
+}
+}  // namespace
+
+void empezarZonas(Estado* s) {
+    s->zonas.clear();
+    s->zonas.push_back({RECT(), A_NADA, MARCA_ZONAS});
+}
+
+bool hayCapaEncima(Estado* s) { return s->zonas.empty() || s->zonas[0].dato != MARCA_ZONAS; }
+
+void moverFocoZonas(Estado* s, int paso, const std::function<void(int)>& desplazar) {
+    std::vector<std::size_t> v;
+    for (std::size_t i = 0; i < s->zonasTodas.size(); ++i) {
+        const Zona& z = s->zonasTodas[i];
+        if (!enfocable(s, z)) continue;
+        bool repetida = false;
+        for (std::size_t k : v) repetida = repetida || (s->zonasTodas[k].accion == z.accion && s->zonasTodas[k].dato == z.dato);
+        if (!repetida) v.push_back(i);
+        for (std::size_t k = repetida ? 0 : v.size() - 1; k > 0; --k) {  // en una misma fila, de izquierda a derecha
+            const RECT &a = s->zonasTodas[v[k]].r, &b = s->zonasTodas[v[k - 1]].r;
+            if (!accesible::mismaFila(a, b) || a.left >= b.left) break;
+            std::swap(v[k], v[k - 1]);
+        }
+    }
+    if (v.empty()) return;
+    int i = -1;
+    for (std::size_t k = 0; k < v.size(); ++k)
+        if (s->zonasTodas[v[k]].accion == s->focoAccion && s->zonasTodas[v[k]].dato == s->focoDato) i = (int)k;
+    const int n = (int)v.size();
+    i = i < 0 ? (paso > 0 ? 0 : n - 1) : ((i + paso) % n + n) % n;
+    const std::size_t indice = v[(std::size_t)i];
+    const Zona z = s->zonasTodas[indice];
+    s->foco = true;
+    s->focoAccion = z.accion;
+    s->focoDato = z.dato;
+    if (indice < s->delContenido) {
+        const int margen = E(s, 24);
+        if (z.r.top < s->cuerpo.top + margen) desplazar((int)(z.r.top - s->cuerpo.top) - margen);
+        else if (z.r.bottom > s->cuerpo.bottom - margen) desplazar((int)(z.r.bottom - s->cuerpo.bottom) + margen);
+    }
+    InvalidateRect(s->ventana, NULL, FALSE);
+    if (z.accion == A_CAMPO) {
+        UpdateWindow(s->ventana);  // que el campo ya este en su sitio
+        SetFocus(GetDlgItem(s->ventana, z.dato));
+        return;
+    }
+    SetFocus(s->ventana);
+    accesible::foco(s->ventana, z.accion, z.dato);
+}
+
+bool zonaEnfocada(Estado* s, Zona& z) {
+    if (!s->foco) return false;
+    for (const Zona& q : s->zonasTodas)
+        if (q.accion == s->focoAccion && q.dato == s->focoDato && q.accion != A_NADA) {
+            z = q;
+            return true;
+        }
+    return false;
+}
+
+void quitarFoco(Estado* s) {
+    if (!s->foco) return;
+    s->foco = false;
+    accesible::foco(s->ventana, 0, 0);
+    InvalidateRect(s->ventana, NULL, FALSE);
+}
+
+void pintarFoco(Estado* s, HDC dc) {
+    if (!s->foco || s->focoAccion == A_CAMPO) return;
+    const gui::Tema& tm = gui::tema();
+    for (const Zona& z : s->zonas)
+        if (z.accion != A_NADA && z.accion == s->focoAccion && z.dato == s->focoDato) {
+            RECT r = z.r;
+            InflateRect(&r, E(s, 1), E(s, 1));
+            contorno(dc, r, E(s, 10), mezcla(tm.acento, tm.texto, 0.45), (float)std::max(2, E(s, 2)));
+            return;
+        }
+}
 
 bool encima(Estado* s, int accion, int dato) { return s->hoverAccion == accion && s->hoverDato == dato; }
 
@@ -307,6 +404,7 @@ int chip(Estado* s, HDC dc, int x, int y, const std::wstring& t, bool elegido, i
     redondeado(dc, r, E(s, 17), fondo, borde, elegido ? 2 : 1);
     texto(dc, elegido ? s->f.negrita : s->f.texto, elegido ? tm.texto : tm.textoSuave, t, r,
           DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    accesible::describir(accesible::OPCION, L"", elegido);
     zona(s, r, accion, dato);
     return w;
 }
@@ -321,7 +419,7 @@ int etiqueta(Estado* s, HDC dc, int x, int y, const std::wstring& t, COLORREF c)
     return tw;
 }
 
-void interruptor(Estado* s, HDC dc, int x, int y, bool activo, const std::wstring& t, int accion) {
+void interruptor(Estado* s, HDC dc, int x, int y, bool activo, const std::wstring& t, int accion, const std::wstring& nombre) {
     const gui::Tema& tm = gui::tema();
     int w = E(s, 40), h = E(s, 22);
     RECT pista = rect(x, y + E(s, 6), w, h);
@@ -331,6 +429,7 @@ void interruptor(Estado* s, HDC dc, int x, int y, bool activo, const std::wstrin
     int tw = anchoTexto(dc, s->f.texto, t);
     texto(dc, s->f.texto, encima(s, accion) ? tm.texto : tm.textoSuave, t,
           rect(x + w + E(s, 10), y, tw + E(s, 4), E(s, 34)), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    accesible::describir(accesible::CASILLA, nombre.empty() ? t : nombre, activo);
     zona(s, rect(x, y, w + E(s, 14) + tw, E(s, 34)), accion);
 }
 
@@ -2811,6 +2910,7 @@ void pintarLateral(Estado* s, HDC dc, RECT lado) {
         }
         texto(dc, activa ? s->f.negrita : s->f.texto, activa || h ? tm.texto : mezcla(tm.texto, tm.textoSuave, 0.35), it.nombre,
               rect(x + E(s, 44), r.top, derecha - x - E(s, 44), r.bottom - r.top), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        accesible::describir(accesible::SECCION, it.nombre + (it.trabajando ? std::wstring(L", trabajando") : it.insignia.empty() ? L"" : L", " + it.insignia + L" pendientes"), activa);
         if (!s->ocupado) zona(s, rect(x, y - E(s, 1), w, filaAlto), A_PESTANA, it.v);  // sin huecos entre opciones
         y += filaAlto;
     }
@@ -3338,7 +3438,8 @@ void pintar(Estado* s, HDC dc) {
     const gui::Tema& tm = gui::tema();
     RECT cliente;
     GetClientRect(s->ventana, &cliente);
-    s->zonas.clear();
+    accesible::empezar(s->ventana);
+    empezarZonas(s);
     s->listaCarril = s->listaPulgar = s->lecturaListaRect = RECT();  // solo los pone el Temario
     prepararFondo(s, dc, cliente.right, cliente.bottom);
     trozoDeFondo(s, dc, cliente);
@@ -3397,6 +3498,7 @@ void pintar(Estado* s, HDC dc) {
             InvalidateRect(s->ventana, NULL, FALSE);
         }
     }
+    const std::vector<Zona> enteras = s->zonas;
     for (Zona& z : s->zonas) {
         RECT visible;
         if (!IntersectRect(&visible, &z.r, &cuerpo)) z.accion = A_NADA;
@@ -3457,6 +3559,25 @@ void pintar(Estado* s, HDC dc) {
     // Con una capa encima (paleta, ayuda, descanso) el campo del chat se esconde: si no, quedaria por encima
     bool chat = (s->vista == V_CHAT || campoEnPanelLectura(s)) && !hayCapa(s) && !s->panelTest;
     if ((IsWindowVisible(s->edit) != FALSE) != chat) ShowWindow(s->edit, chat ? SW_SHOW : SW_HIDE);
+
+    // Para el tabulador: el contenido sin recortar, lo de alrededor y los campos de escribir
+    if (hayCapaEncima(s)) {
+        s->zonasTodas = s->zonas;
+        s->delContenido = 0;
+    } else {
+        s->zonasTodas = enteras;
+        s->delContenido = enteras.size();
+        for (HWND e : {s->edit, s->respuesta, s->busqueda}) {
+            if (!IsWindowVisible(e)) continue;
+            RECT r;
+            GetWindowRect(e, &r);
+            MapWindowPoints(NULL, s->ventana, (POINT*)&r, 2);
+            s->zonasTodas.push_back({r, A_CAMPO, GetDlgCtrlID(e)});
+        }
+        s->zonasTodas.insert(s->zonasTodas.end(), s->zonas.begin() + (std::ptrdiff_t)enteras.size(), s->zonas.end());
+    }
+    pintarFoco(s, dc);
+    accesible::acabar(s->ventana);
 }
 
 // ================================================================ acciones
@@ -3933,6 +4054,11 @@ LRESULT CALLBACK procEdit(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     if (msg == WM_SYSCHAR && wp >= '0' && wp <= '9') return 0;  // sin pitido
+    if (msg == WM_KEYDOWN && wp == VK_TAB && !ctrl && !alt) {  // Tab sale del campo a lo siguiente
+        SendMessageW(GetParent(h), WM_KEYDOWN, wp, lp);
+        return 0;
+    }
+    if (msg == WM_CHAR && wp == VK_TAB) return 0;
     // Ctrl+K, Ctrl+T y Ctrl+F no escriben nada; Ctrl+M tampoco (llega como un Intro con Ctrl pulsado)
     if (msg == WM_CHAR && (wp == 11 || wp == 20 || wp == 6 || (wp == 13 && ctrl && (GetKeyState('M') & 0x8000)))) return 0;
     if (msg == WM_KEYDOWN && wp == 'A' && ctrl) {
@@ -4048,8 +4174,21 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         crearFuentes(s);
     }
     if (!s) return DefWindowProcW(w, msg, wp, lp);
+    LRESULT accesibleR = 0;
+    if (accesible::mensaje(w, msg, wp, lp, accesibleR)) return accesibleR;
 
     switch (msg) {
+        case accesible::WM_PULSAR:  // lo pide un lector de pantalla
+            ejecutar(s, (int)wp, (int)lp);
+            return 0;
+        case accesible::WM_ENFOCAR:
+            s->foco = wp != 0;
+            s->focoAccion = (int)wp;
+            s->focoDato = (int)lp;
+            SetFocus(w);
+            accesible::foco(w, (int)wp, (int)lp);
+            InvalidateRect(w, NULL, FALSE);
+            return 0;
         case WM_NCCALCSIZE:
             // Sin barra de titulo de Windows: se conservan los bordes laterales e inferior
             // (redimensionar y sombra) y la parte de arriba es toda nuestra.
@@ -4093,6 +4232,9 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             SendMessageW(s->busqueda, WM_SETFONT, (WPARAM)s->f.texto, TRUE);
             SendMessageW(s->busqueda, EM_SETCUEBANNER, TRUE, (LPARAM)L"Busca un concepto en tus apuntes…");
             SetPropW(s->busqueda, L"original", (HANDLE)SetWindowLongPtrW(s->busqueda, GWLP_WNDPROC, (LONG_PTR)procEdit));
+            accesible::nombrar(s->edit, L"Tu duda para el profesor");
+            accesible::nombrar(s->respuesta, L"Tu respuesta");
+            accesible::nombrar(s->busqueda, L"Buscar un concepto en tus apuntes");
             std::wstring retrato = W(rutas::unir(rutas::directorioDelEjecutable(), "assets/profesor.png"));
             s->retrato = Gdiplus::Image::FromFile(retrato.c_str());
             SetWindowPos(w, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
@@ -4229,6 +4371,7 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_LBUTTONDOWN: {
             POINT pt = {(short)LOWORD(lp), (short)HIWORD(lp)};
             if (s->vista != V_CHAT) SetFocus(w);
+            quitarFoco(s);  // con el raton no hace falta el aro
             if (barraRaton(s, msg, pt)) return 0;
             temarioRaton(s, msg, pt);
             return 0;
@@ -4277,6 +4420,21 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
                 return 0;
             }
             if (msg == WM_SYSKEYDOWN && wp != VK_LEFT) break;
+            if (msg == WM_KEYDOWN && !s->comandos) {  // la paleta tiene su propio teclado
+                Zona z;
+                if (wp == VK_TAB) {
+                    moverFocoZonas(s, GetKeyState(VK_SHIFT) & 0x8000 ? -1 : 1, [s](int d) { desplazar(s, d); });
+                    return 0;
+                }
+                if ((wp == VK_RETURN || wp == VK_SPACE) && zonaEnfocada(s, z)) {
+                    ejecutar(s, z.accion, z.dato);
+                    return 0;
+                }
+                if (wp == VK_ESCAPE && s->foco && !hayCapaEncima(s)) {
+                    quitarFoco(s);
+                    return 0;
+                }
+            }
             teclado(s, wp);
             return 0;
         case WM_COMMAND:

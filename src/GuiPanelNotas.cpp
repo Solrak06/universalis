@@ -22,6 +22,7 @@ Falta falta(const Asignatura& a, double meta) {
     const double n = a.notaNecesaria(meta);
     if (n < 0) return {L"No llega", tm.textoSuave};
     if (n > 10 + 1e-9) return {L"No llega", tm.textoSuave};
+    if (sinPoner(a)) return {L"Faltan notas", tm.medio};  // sin ellas, la cifra seria mentira
     return {necesita(n), n > 8 ? tm.mal : n > 6 ? tm.medio : tm.texto};
 }
 
@@ -42,20 +43,35 @@ double notaSimulada(Panel* p, int i, bool& hay) {
     return std::min(10.0, t);
 }
 
+// La fila entera, dicha de una vez para el lector de pantalla.
+std::wstring leida(const Asignatura& a, double meta) {
+    if (a.examenes.empty()) return gui::aW(a.nombre) + L". Sin pruebas todavía";
+    std::wstring t = gui::aW(a.nombre) + (a.tieneNotas() ? L". Llevas " + num(a.notaAcumulada()) : L". Sin notas");
+    const std::wstring m = metaCorta(meta);
+    const double n = a.notaNecesaria(meta);
+    if (a.notaAcumulada() >= meta - 1e-9) t += L". El " + m + L" ya es tuyo";
+    else if (n < 0 || n > 10 + 1e-9) t += L". Ya no llegas al " + m;
+    else if (int f = sinPoner(a)) t += L". " + faltanNotas(f) + L" por poner";
+    else t += L". Necesitas un " + necesita(n) + L" de media para el " + m;
+    return t;
+}
+
 COLORREF colorNota(double nota) {
     const gui::Tema& tm = gui::tema();
     return nota < 5 ? tm.mal : nota < 7 ? tm.texto : tm.ok;
 }
 
 // Boton de tres puntos.
-void puntos(Panel* p, HDC dc, int cx, int cy, int accion, int dato) {
+void puntos(Panel* p, HDC dc, int cx, int cy, int accion, int dato, const std::wstring& de) {
     Estado* s = &p->ui;
     const gui::Tema& tm = gui::tema();
     RECT r = rect(cx - E(s, 17), cy - E(s, 17), E(s, 34), E(s, 34));
     const bool h = encima(s, accion, dato);
     if (h) redondeado(dc, r, E(s, 8), mezcla(tm.panelAlt, tm.textoSuave, 0.2));
     for (int i = -1; i <= 1; ++i) circulo(dc, cx + i * E(s, 5), cy, std::max(1, E(s, 2) * 3 / 4), h ? tm.texto : tm.textoSuave);
+    accesible::describir(accesible::BOTON, L"Más opciones de " + de);
     zona(s, r, accion, dato);
+    p->pistas.push_back({r, L"Editar, duplicar, borrar…"});
 }
 
 void filtroCuatri(Panel* p, HDC dc, int x, int y) {
@@ -97,7 +113,7 @@ int pintarAsignaturas(Panel* p, HDC dc, Area a) {
     if (c.asignaturas.empty()) {
         RECT r = rect(a.x, a.y, a.w, E(s, 240));
         tarjeta(p, dc, r);
-        vacio(p, dc, r, L"Añade tu primera asignatura", L"Ponle sus pruebas con fecha y peso, y verás lo que llevas, lo que está en juego y la nota que necesitas.");
+        vacio(p, dc, r, L"Añade tu primera asignatura", L"Pulsa «Nueva asignatura». Luego ponle sus pruebas con fecha y peso, y verás lo que llevas, lo que está en juego y la nota que necesitas.");
         return r.bottom;
     }
     // Primero el cuatrimestre en el que estamos
@@ -108,8 +124,9 @@ int pintarAsignaturas(Panel* p, HDC dc, Area a) {
         const std::vector<std::size_t> v = asignaturasDe(c, q, c.ajustes.ordenarPorDia);
         if (v.empty()) continue;
         const double media = mediaDeCuatrimestre(c, q);
-        const int xPrueba = a.x + a.w - E(s, 52) - E(s, 170), xFalta = xPrueba - E(s, 96), xAcum = xFalta - E(s, 92);
-        const int xNombre = a.x + E(s, 22), xBarra = ancha ? a.x + (xAcum - a.x) * 61 / 100 : 0;
+        const int wPrueba = ancha ? E(s, 160) : E(s, 118);
+        const int xPrueba = a.x + a.w - E(s, 52) - wPrueba, xFalta = xPrueba - E(s, ancha ? 116 : 108), xAcum = xFalta - E(s, ancha ? 74 : 62);
+        const int xNombre = a.x + E(s, 22), xBarra = ancha ? a.x + (xAcum - a.x) * 68 / 100 : 0;  // el nombre manda: es lo que se busca
         texto(dc, s->f.subtitulo, tm.texto, q == 1 ? L"Primer cuatrimestre" : L"Segundo cuatrimestre", rect(a.x, a.y, a.w / 2, E(s, 26)), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         if (media > 0) texto(dc, s->f.peque, tm.textoSuave, L"Media acumulada " + num(media), rect(a.x + a.w / 2, a.y, a.w / 2, E(s, 26)), DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
         a.y += E(s, 34);
@@ -119,9 +136,10 @@ int pintarAsignaturas(Panel* p, HDC dc, Area a) {
         auto titulo = [&](int x, int w, const std::wstring& t, UINT al) { texto(dc, s->f.mini, tm.textoSuave, t, rect(x, a.y + E(s, 8), w, E(s, 22)), al | DT_VCENTER | DT_SINGLELINE); };
         titulo(xNombre, E(s, 200), L"Asignatura", DT_LEFT);
         if (ancha) titulo(xBarra, E(s, 200), L"Nota sobre 10", DT_LEFT);
-        titulo(xAcum, E(s, 78), L"Llevas", DT_RIGHT);
-        titulo(xFalta, E(s, 82), L"Para el " + metaCorta(c.ajustes.notaObjetivo), DT_RIGHT);
-        titulo(xPrueba + E(s, 14), E(s, 156), L"Próxima prueba", DT_LEFT);
+        titulo(xAcum, xFalta - xAcum - E(s, 6), L"Llevas", DT_RIGHT);
+        titulo(xFalta, E(s, 102), L"Para llegar al " + metaCorta(c.ajustes.notaObjetivo), DT_RIGHT);
+        anadirPista(p, rect(xFalta, a.y + E(s, 6), E(s, 106), E(s, 26)), L"La media que necesitas en lo que queda");
+        titulo(xPrueba + E(s, 14), wPrueba - E(s, 14), L"Próxima prueba", DT_LEFT);
         a.y += cab;
         for (std::size_t n = 0; n < v.size(); ++n) {
             const std::size_t i = v[n];
@@ -129,9 +147,10 @@ int pintarAsignaturas(Panel* p, HDC dc, Area a) {
             RECT f = rect(a.x + E(s, 6), a.y, a.w - E(s, 12), fila);
             redondeado(dc, rect(a.x + E(s, 20), a.y, a.w - E(s, 40), 1), 0, mezcla(tm.panel, tm.borde, 0.8));
             if (encima(s, P_ASIG_VER, (int)i * 100)) redondeado(dc, rect(f.left, f.top + E(s, 2), f.right - f.left, fila - E(s, 3)), E(s, 9), mezcla(tm.panel, tm.panelAlt, 0.7));
-            const int cy = a.y + fila / 2, wNombre = (ancha ? xBarra : xAcum) - xNombre - E(s, 28);
+            const int cy = a.y + fila / 2, wNombre = (ancha ? xBarra : xAcum) - xNombre - E(s, ancha ? 28 : 18);
             redondeado(dc, rect(xNombre, cy - E(s, 18), E(s, 4), E(s, 36)), E(s, 2), colorDe(i));
             texto(dc, s->f.negrita, tm.texto, gui::aW(as.nombre), rect(xNombre + E(s, 16), cy - E(s, 21), wNombre, E(s, 22)), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+            if (anchoTexto(dc, s->f.negrita, gui::aW(as.nombre)) > wNombre) p->pistas.push_back({rect(xNombre, a.y, wNombre + E(s, 16), fila), gui::aW(as.nombre)});
             std::wstring sub = gui::aW(as.codigo);
             if (!as.diasClase.empty()) sub += L"  ·  " + gui::aW(diasClaseLegibles(as));
             texto(dc, s->f.peque, tm.textoSuave, sub, rect(xNombre + E(s, 16), cy + E(s, 1), wNombre, E(s, 20)), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
@@ -139,19 +158,23 @@ int pintarAsignaturas(Panel* p, HDC dc, Area a) {
                 if (as.examenes.empty()) texto(dc, s->f.peque, tm.textoSuave, L"Sin pruebas todavía", rect(xBarra, a.y, xAcum - xBarra, fila), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
                 else barraNota(p, dc, rect(xBarra, cy - E(s, 5), xAcum - xBarra - E(s, 6), E(s, 10)), i);
             }
-            texto(dc, s->f.pregunta, as.tieneNotas() ? tm.texto : tm.textoSuave, as.tieneNotas() ? num(as.notaAcumulada()) : L"–", rect(xAcum, a.y, E(s, 78), fila), DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+            texto(dc, s->f.pregunta, as.tieneNotas() ? tm.texto : tm.textoSuave, as.tieneNotas() ? num(as.notaAcumulada()) : L"–", rect(xAcum, a.y, xFalta - xAcum - E(s, 6), fila), DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
             if (!as.examenes.empty()) {
                 Falta q2 = falta(as, c.ajustes.notaObjetivo);
-                texto(dc, s->f.negrita, q2.c, q2.t, rect(xFalta, a.y, E(s, 82), fila), DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+                texto(dc, s->f.negrita, q2.c, q2.t, rect(xFalta, a.y, E(s, 102), fila), DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
             }
             long dias = 0;
             if (const Examen* e = proxima(as, dias)) {
-                texto(dc, s->f.texto, tm.texto, gui::aW(e->nombre), rect(xPrueba + E(s, 14), cy - E(s, 21), E(s, 156), E(s, 22)), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-                texto(dc, s->f.peque, dias <= c.ajustes.diasDeAviso ? colorDias(dias) : tm.textoSuave, mayuscula(cuentaAtras(dias)), rect(xPrueba + E(s, 14), cy + E(s, 1), E(s, 156), E(s, 20)),
+                texto(dc, s->f.texto, tm.texto, gui::aW(e->nombre), rect(xPrueba + E(s, 14), cy - E(s, 21), wPrueba - E(s, 14), E(s, 22)), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+                texto(dc, s->f.peque, dias <= c.ajustes.diasDeAviso ? colorDias(dias) : tm.textoSuave, mayuscula(cuentaAtras(dias)), rect(xPrueba + E(s, 14), cy + E(s, 1), wPrueba - E(s, 14), E(s, 20)),
                       DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+            } else if (!as.examenes.empty()) {
+                texto(dc, s->f.peque, tm.textoSuave, L"Ninguna", rect(xPrueba + E(s, 14), a.y, wPrueba - E(s, 14), fila), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
             }
+            const Examen* pr = proxima(as, dias);
+            accesible::describir(accesible::BOTON, leida(as, c.ajustes.notaObjetivo) + (pr ? L". Próxima prueba: " + gui::aW(pr->nombre) + L", " + cuentaAtras(dias) : L""));
             zona(s, f, P_ASIG_VER, (int)i * 100);
-            puntos(p, dc, a.x + a.w - E(s, 30), cy, P_ASIG_MENU, (int)i);
+            puntos(p, dc, a.x + a.w - E(s, 30), cy, P_ASIG_MENU, (int)i, gui::aW(as.nombre));
             a.y += fila;
         }
         a.y = r.bottom + E(s, 26);
@@ -180,7 +203,7 @@ int pintarFicha(Panel* p, HDC dc, Area a) {
     zona(s, rv, P_ASIG_VOLVER);
     a.y += E(s, 20);
     int bx = a.x + a.w - E(s, 38);
-    puntos(p, dc, bx + E(s, 19), a.y + E(s, 21), P_ASIG_MENU, i);
+    puntos(p, dc, bx + E(s, 19), a.y + E(s, 21), P_ASIG_MENU, i, gui::aW(as.nombre));
     int w = anchoBoton(p, dc, L"Nueva prueba");
     bx -= w + E(s, 6);
     boton(s, dc, rect(bx, a.y + E(s, 2), w, E(s, 38)), L"Nueva prueba", P_PRUEBA_NUEVA, i);
@@ -205,15 +228,23 @@ int pintarFicha(Panel* p, HDC dc, Area a) {
     } else {
         const int col = wi / 5;
         cifraSuelta(p, dc, x, y, col - E(s, 10), num(as.notaAcumulada()), L"Llevas", num(as.ponderacionEvaluada(), 0) + L" % ya evaluado");
-        cifraSuelta(p, dc, x + col, y, col - E(s, 10), as.tieneNotas() ? num(as.notaMediaActual()) : L"–", L"Media de lo hecho", as.tieneNotas() ? gui::aW(calificacionDeNota(as.notaMediaActual())) : L"Sin notas aún");
-        for (int k = 0; k < 3; ++k) {
+        cifraSuelta(p, dc, x + col, y, col - E(s, 10), as.tieneNotas() ? num(as.notaMediaActual()) : L"–", col < E(s, 134) ? L"Media" : L"Media de lo hecho", as.tieneNotas() ? gui::aW(calificacionDeNota(as.notaMediaActual())) : L"Sin notas aún");
+        const int faltan = sinPoner(as);
+        if (faltan) {  // antes de decir que nota hace falta, hay que saber las que ya se han sacado
+            const int cx = x + 2 * col, wt = wi - 2 * col;
+            redondeado(dc, rect(cx - E(s, 14), y + E(s, 2), 1, E(s, 70)), 0, tm.borde);
+            texto(dc, s->f.negrita, tm.texto, faltanNotas(faltan) + L" por poner", rect(cx, y + E(s, 4), wt - E(s, 130), E(s, 22)), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+            texto(dc, s->f.peque, tm.textoSuave, L"De pruebas que ya has hecho. Ponlas y verás qué necesitas en lo que queda.", rect(cx, y + E(s, 28), wt - E(s, 130), E(s, 40)), DT_LEFT | DT_WORDBREAK | DT_END_ELLIPSIS | DT_EDITCONTROL);
+            boton(s, dc, rect(x + wi - E(s, 116), y + E(s, 14), E(s, 116), E(s, 40)), L"Ponerlas", P_NOTAS_TODAS, i + 1, PRIMARIO);
+        }
+        for (int k = 0; k < 3 && !faltan; ++k) {
             Falta q = falta(as, METAS[k]);
             const int cx = x + (2 + k) * col;
             redondeado(dc, rect(cx - E(s, 14), y + E(s, 2), 1, E(s, 70)), 0, tm.borde);
             texto(dc, s->f.peque, tm.textoSuave, L"Para un " + metaCorta(METAS[k]), rect(cx, y, col - E(s, 10), E(s, 20)), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
             const bool cifra = q.t[0] >= L'0' && q.t[0] <= L'9';
             texto(dc, cifra ? s->f.titulo : s->f.pregunta, q.c, q.t, rect(cx, y + E(s, 20), col - E(s, 10), E(s, 36)), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-            if (cifra) texto(dc, s->f.mini, tm.textoSuave, L"de media en lo que queda", rect(cx, y + E(s, 57), col - E(s, 10), E(s, 18)), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+            if (cifra) texto(dc, s->f.mini, tm.textoSuave, col < E(s, 150) ? L"en lo que queda" : L"de media en lo que queda", rect(cx, y + E(s, 57), col - E(s, 10), E(s, 18)), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
         }
         barraNota(p, dc, rect(x, y + E(s, 98), wi, E(s, 14)), (std::size_t)i, sim ? fin : -1);
         leyendaNota(p, dc, x, y + E(s, 124), (std::size_t)i);
@@ -238,7 +269,7 @@ int pintarFicha(Panel* p, HDC dc, Area a) {
     } else {
         tituloTarjeta(p, dc, rect(x, a.y + E(s, 16), wi, E(s, 26)), L"Pruebas", num(as.ponderacionTotal(), 0) + L" % definido");
     }
-    if (quedan) texto(dc, s->f.peque, tm.textoSuave, L"Mueve los deslizadores para ver con qué nota acabarías.", rect(x, a.y + E(s, 41), wi, E(s, 20)), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    if (quedan) texto(dc, s->f.peque, tm.textoSuave, L"Mueve los deslizadores, con el ratón o con las flechas, para ver con qué nota acabarías.", rect(x, a.y + E(s, 41), wi, E(s, 20)), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     a.y += cab;
     const int xMenu = a.x + a.w - E(s, 32), wNota = E(s, 118), xNota = xMenu - E(s, 26) - wNota, wPeso = E(s, 60);
     const int xCarril = x + wi * 46 / 100, xPeso = xCarril - wPeso - E(s, 20);
@@ -264,8 +295,9 @@ int pintarFicha(Panel* p, HDC dc, Area a) {
             texto(dc, s->f.pregunta, colorNota(e.nota), num(e.nota), rect(xNota, cy - E(s, 20), wNota, E(s, 24)), DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
             texto(dc, s->f.mini, tm.textoSuave, L"suma " + num(e.aportacion()), rect(xNota, cy + E(s, 4), wNota, E(s, 16)), DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
             RECT zn = rect(xNota, a.y, wNota, fila);
+            accesible::describir(accesible::BOTON, L"Cambiar la nota de " + gui::aW(e.nombre) + L", ahora " + num(e.nota));
             zona(s, zn, P_NOTA, dato);
-            anadirPista(p, zn, L"Cambiar la nota");
+            p->pistas.push_back({zn, L"Cambiar la nota"});
         } else {
             auto it = p->simuladas.find({i, (int)j});
             const bool puesta = it != p->simuladas.end();
@@ -278,11 +310,12 @@ int pintarFicha(Panel* p, HDC dc, Area a) {
             circulo(dc, px, cy, E(s, act ? 9 : 7), puesta ? col : mezcla(tm.panelAlt, tm.textoSuave, 0.45), tm.panel, (float)E(s, 2));
             if (puesta) texto(dc, s->f.mini, tm.texto, num(v, 1), rect(px - E(s, 30), cy - E(s, 27), E(s, 60), E(s, 16)), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
             RECT zc = rect(carril.left - E(s, 10), cy - E(s, 16), wc + E(s, 20), E(s, 32));
+            accesible::describir(accesible::DESLIZADOR, L"Y si saco en " + gui::aW(e.nombre), false, puesta ? num(v, 1) : L"sin suponer");
             zona(s, zc, P_SIMULAR, dato);
             p->deslizadores.push_back({(int)j, zc});
             boton(s, dc, rect(xNota + E(s, 6), cy - E(s, 17), wNota - E(s, 6), E(s, 34)), L"Poner nota", P_NOTA, dato);
         }
-        puntos(p, dc, xMenu, cy, P_PRUEBA_MENU, dato);
+        puntos(p, dc, xMenu, cy, P_PRUEBA_MENU, dato, gui::aW(e.nombre));
         a.y += fila;
     }
     a.y = r.bottom + hueco;
@@ -333,6 +366,10 @@ int pintarNotas(Panel* p, HDC dc, Area a) {
         RECT r = rect(a.x, a.y, a.w, E(s, 56) + (int)pend.size() * fila + E(s, 8));
         tarjeta(p, dc, r);
         tituloTarjeta(p, dc, rect(x, a.y + E(s, 16), wi, E(s, 26)), pend.size() == 1 ? L"Hay 1 prueba hecha sin nota" : L"Hay " + std::to_wstring(pend.size()) + L" pruebas hechas sin nota");
+        if (pend.size() > 1) {
+            const int wt = anchoBoton(p, dc, L"Ponerlas todas");
+            boton(s, dc, rect(x + wi - wt, a.y + E(s, 11), wt, E(s, 36)), L"Ponerlas todas", P_NOTAS_TODAS, 0, PRIMARIO);
+        }
         a.y += E(s, 54);
         for (const plan::Prueba& q : pend) {
             const Asignatura& as = c.asignaturas[q.asignatura];
@@ -354,7 +391,9 @@ int pintarNotas(Panel* p, HDC dc, Area a) {
     if (c.asignaturas.empty()) {
         RECT r = rect(a.x, a.y, a.w, E(s, 220));
         tarjeta(p, dc, r);
-        vacio(p, dc, r, L"Aquí irán tus notas", L"Añade asignaturas y sus pruebas para ver qué necesitas en cada una.");
+        vacio(p, dc, {r.left, r.top, r.right, r.bottom - E(s, 56)}, L"Aquí irán tus notas", L"Añade asignaturas y sus pruebas para ver qué necesitas en cada una.");
+        const int wn = anchoBoton(p, dc, L"Nueva asignatura") + E(s, 10);
+        boton(s, dc, rect(a.x + (a.w - wn) / 2, r.bottom - E(s, 66), wn, E(s, 40)), L"Nueva asignatura", P_ASIG_NUEVA, 0, PRIMARIO);
         return r.bottom;
     }
 
@@ -385,11 +424,14 @@ int pintarNotas(Panel* p, HDC dc, Area a) {
         } else {
             barraNota(p, dc, rect(xb, cy - E(s, 5), xa - xb - E(s, 4), E(s, 10)), i);
             texto(dc, s->f.pregunta, as.tieneNotas() ? tm.texto : tm.textoSuave, as.tieneNotas() ? num(as.notaAcumulada()) : L"–", rect(xa, a.y, wAc, fila), DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
-            for (int k = 0; k < 3; ++k) {
+            const int faltan = sinPoner(as);
+            if (faltan) texto(dc, s->f.negrita, tm.medio, faltanNotas(faltan) + L" por poner", rect(xm, a.y, 3 * wm, fila), DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+            for (int k = 0; k < 3 && !faltan; ++k) {
                 Falta q = falta(as, METAS[k]);
                 texto(dc, s->f.negrita, q.c, q.t, rect(xm + k * wm, a.y, wm, fila), DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
             }
         }
+        accesible::describir(accesible::BOTON, leida(as, c.ajustes.notaObjetivo));
         zona(s, rect(a.x + E(s, 6), a.y, a.w - E(s, 12), fila), P_ASIG_VER, (int)i * 100);
         a.y += fila;
     }
@@ -442,7 +484,12 @@ bool notasAccion(Panel* p, int accion, int dato) {
             p->simuladas.erase({i, j});
             return true;
         case P_NOTA_QUITAR: if (hayPrueba) app::quitarNota(i, j); return true;
-        case P_SIMULAR: {  // con el teclado: medio punto mas cada vez
+        case P_SIMULAR_PASO: {
+            double& v = p->simuladas[{dato / 2 / 100, dato / 2 % 100}];
+            v = std::max(0.0, std::min(10.0, std::floor(v * 2 + (dato % 2 ? 1 : -1) + 0.5) / 2));
+            return true;
+        }
+        case P_SIMULAR: {  // con Intro: medio punto mas cada vez
             double& v = p->simuladas[{i, j}];
             v = v >= 10 ? 0 : std::min(10.0, v + 0.5);
             return true;

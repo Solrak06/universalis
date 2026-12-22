@@ -22,12 +22,14 @@
 #include "ExportadorHtml.hpp"
 #include "Modelo.hpp"
 #include "Planificador.hpp"
+#include "Historial.hpp"
 #include "ProfesorMotor.hpp"
 #include "Rutas.hpp"
 
 namespace {
 
 Curso g_curso;
+Historial g_historial;
 Almacen* g_almacen = NULL;
 HWND g_principal = NULL;
 
@@ -118,9 +120,24 @@ int horaElegida(const gui::Campo& c, int antes) {
 bool valida(int i) { return i >= 0 && i < (int)g_curso.asignaturas.size(); }
 bool valida(int i, int j) { return valida(i) && j >= 0 && j < (int)g_curso.asignaturas[(std::size_t)i].examenes.size(); }
 
-void hecho() {
+// Con `que`, un aviso dice lo que se ha hecho y ofrece deshacerlo.
+void hecho(const std::wstring& que = L"") {
+    guardar();
+    const bool cambio = g_historial.apuntar(g_curso, que.empty() ? L"Último cambio" : que);
+    if (cambio && !que.empty()) panel::avisar(que, true);
+    panel::refrescar();
+}
+
+void moverHistorial(bool atras) {
+    std::wstring que;
+    if (!(atras ? g_historial.deshacer(g_curso, que) : g_historial.rehacer(g_curso, que))) {
+        panel::avisar(atras ? L"No hay nada que deshacer." : L"No hay nada que rehacer.");
+        return;
+    }
+    if (!g_curso.perfil.foto.empty() && !rutas::existe(rutas::unir(rutas::directorioDelEjecutable(), g_curso.perfil.foto))) g_curso.perfil.foto.clear();
     guardar();
     panel::refrescar();
+    panel::avisar((atras ? L"Deshecho: " : L"Rehecho: ") + que);
 }
 
 // --------------------------------------------------------- formularios
@@ -271,13 +288,16 @@ void mostrarAtajos(HWND ventana) {
     gui::avisar(ventana,
                 L"Atajos de teclado\r\n\r\n"
                 L"Ctrl + 1 a 7   Hoy, Semana, Tareas, Calendario…\r\n"
+                L"Ctrl + F     Buscar o ir a cualquier sitio\r\n"
                 L"Ctrl + K     Escribir una tarea\r\n"
+                L"Ctrl + Z     Deshacer (Ctrl + Y, rehacer)\r\n"
                 L"Ctrl + N     Nueva asignatura\r\n"
                 L"Ctrl + P     Nueva prueba\r\n"
                 L"F2               Editar la asignatura abierta\r\n"
                 L"Ctrl + D     Duplicar la asignatura abierta\r\n"
                 L"Ctrl + E     Informe del curso\r\n"
                 L"Ctrl + T     Tema claro / oscuro\r\n"
+                L"Ctrl y + o −   Letra más grande o más pequeña (Ctrl + 0, normal)\r\n"
                 L"Ctrl + S     Guardar ahora\r\n"
                 L"Tab e Intro  Moverse y pulsar sin ratón\r\n"
                 L"Espacio      Pausar o seguir el reloj de estudio\r\n"
@@ -292,8 +312,8 @@ void mostrarAtajos(HWND ventana) {
 }
 
 // ------------------------------------------------------------- guia rapida
-// Ventana dibujada que explica el programa en cuatro pasos. Sale sola la primera vez
-// (queda una marca en datos/guia_vista) y luego con F1.
+// Ventana dibujada que explica el programa en cuatro pasos. Se abre con F1 o desde «Primeros pasos»,
+// que es lo que ve quien empieza.
 
 const wchar_t* kClaseGuia = L"UniversalisGuia";
 bool g_guiaEncima = false;
@@ -343,6 +363,11 @@ void pintarGuia(HWND h, HDC destino) {
     const auto s = gui::escalar;
     FillRect(dc, &c, gui::brochaFondo());
     SetBkMode(dc, TRANSPARENT);
+    accesible::empezar(h);
+    auto decir = [&](const wchar_t* q, RECT donde, UINT formato) {
+        accesible::texto(donde, q);
+        DrawTextW(dc, q, -1, &donde, formato);
+    };
 
     // Cabecera
     RECT cab = {0, 0, c.right, s(112)};
@@ -356,13 +381,12 @@ void pintarGuia(HWND h, HDC destino) {
     HGDIOBJ fv = SelectObject(dc, gui::fuenteTitulo());
     SetTextColor(dc, t.texto);
     RECT r = {s(112), s(28), c.right - s(28), s(60)};
-    DrawTextW(dc, L"Bienvenido a Universalis", -1, &r, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    decir(L"Cómo funciona Universalis", r, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     SelectObject(dc, gui::fuenteInterfaz());
     SetTextColor(dc, t.textoSuave);
     r.top = s(60);
     r.bottom = s(86);
-    DrawTextW(dc, L"Planifica, estudia y sabe siempre cómo vas. Lo principal, en cuatro pasos:", -1, &r,
-              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    decir(L"Lo principal, en cuatro pasos.", r, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
     // Pasos
     int n = 0;
@@ -378,12 +402,12 @@ void pintarGuia(HWND h, HDC destino) {
         RECT rt = {s(28) + lado + s(18), y - s(2), c.right - s(28), y + s(22)};
         SelectObject(dc, gui::fuenteNegrita());
         SetTextColor(dc, t.texto);
-        DrawTextW(dc, pasos[i].titulo, -1, &rt, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        decir(pasos[i].titulo, rt, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
         rt.top = rt.bottom + s(2);
         rt.bottom = rt.top + s(48);
         SelectObject(dc, gui::fuenteInterfaz());
         SetTextColor(dc, t.textoSuave);
-        DrawTextW(dc, pasos[i].texto, -1, &rt, DT_LEFT | DT_WORDBREAK | DT_END_ELLIPSIS);
+        decir(pasos[i].texto, rt, DT_LEFT | DT_WORDBREAK | DT_END_ELLIPSIS);
         y += s(84);
     }
 
@@ -396,14 +420,14 @@ void pintarGuia(HWND h, HDC destino) {
     DeleteObject(lapiz);
     RECT boton = botonGuia(h);
     RECT atajos = {s(28), boton.top, boton.left - s(16), boton.bottom};
-    SetTextColor(dc, gui::mezclar(t.textoSuave, t.fondo, 0.2));
-    DrawTextW(dc, L"Ctrl+1 a 7 cambia de pantalla. F1 abre esta guía.",
-              -1, &atajos, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    SetTextColor(dc, t.textoSuave);
+    decir(L"Ctrl+F busca cualquier cosa. Ctrl+Z deshace lo último. F1 abre esta guía.", atajos, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     COLORREF fb = g_guiaEncima ? gui::mezclar(t.acento, RGB(255, 255, 255), 0.12) : t.acento;
     gui::panelRedondeado(dc, boton, fb, fb, s(12));
     SelectObject(dc, gui::fuenteNegrita());
     SetTextColor(dc, gui::tintaSobre(fb));
-    DrawTextW(dc, L"Entendido", -1, &boton, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    decir(L"Entendido", boton, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    accesible::zona(boton, 1, 0, true);
 
     HPEN marco = CreatePen(PS_SOLID, 1, gui::mezclar(t.borde, t.acento, 0.3));
     lv = SelectObject(dc, marco);
@@ -418,10 +442,16 @@ void pintarGuia(HWND h, HDC destino) {
     SelectObject(dc, viejo);
     DeleteObject(lienzo);
     DeleteDC(dc);
+    accesible::acabar(h);
 }
 
 LRESULT CALLBACK procGuia(HWND h, UINT mensaje, WPARAM wp, LPARAM lp) {
+    LRESULT respuesta = 0;
+    if (accesible::mensaje(h, mensaje, wp, lp, respuesta)) return respuesta;
     switch (mensaje) {
+        case accesible::WM_PULSAR:
+            DestroyWindow(h);
+            return 0;
         case WM_ERASEBKGND:
             return 1;
         case WM_PAINT: {
@@ -494,6 +524,8 @@ void abrirGuia(HWND padre) {
     EnableWindow(padre, FALSE);
     ShowWindow(h, SW_SHOW);
     SetFocus(h);
+    UpdateWindow(h);
+    accesible::foco(h, 1, 0);
     MSG msg;
     while (IsWindow(h) && GetMessageW(&msg, NULL, 0, 0) > 0) {
         TranslateMessage(&msg);
@@ -501,15 +533,6 @@ void abrirGuia(HWND padre) {
     }
     EnableWindow(padre, TRUE);
     SetForegroundWindow(padre);
-}
-
-// La primera vez que se abre el programa se enseña la guía.
-void guiaSiEsLaPrimeraVez(HWND ventana) {
-    std::string marca = rutas::unir(rutas::directorioDelEjecutable(), "datos/guia_vista");
-    if (rutas::existe(marca)) return;
-    std::ofstream f(marca.c_str());
-    f << "La guía rápida ya se ha enseñado. Borra este fichero para verla otra vez al arrancar.\n";
-    abrirGuia(ventana);
 }
 
 
@@ -618,6 +641,15 @@ HACCEL crearAtajos() {
     };
     for (int i = 0; i < 7; ++i) poner(FCONTROL, (WORD)('1' + i), 100 + i);
     poner(FCONTROL, 'K', 99);
+    poner(FCONTROL, 'F', panel::P_BUSCAR);
+    poner(FCONTROL, 'Z', panel::P_DESHACER);
+    poner(FCONTROL, 'Y', panel::P_REHACER);
+    poner(FCONTROL, VK_ADD, panel::P_TEXTO_MAS);
+    poner(FCONTROL, VK_OEM_PLUS, panel::P_TEXTO_MAS);
+    poner(FCONTROL, VK_SUBTRACT, panel::P_TEXTO_MENOS);
+    poner(FCONTROL, VK_OEM_MINUS, panel::P_TEXTO_MENOS);
+    poner(FCONTROL, '0', panel::P_TEXTO_NORMAL);
+    poner(FCONTROL, VK_NUMPAD0, panel::P_TEXTO_NORMAL);
     poner(FCONTROL, 'S', 98);
     poner(0, VK_F5, 97);
     poner(0, VK_F2, 96);
@@ -638,7 +670,19 @@ HACCEL crearAtajos() {
 namespace app {
 
 Curso& curso() { return g_curso; }
-void guardar() { hecho(); }
+void guardar(const std::wstring& que) { hecho(que); }
+void deshacer() { moverHistorial(true); }
+void rehacer() { moverHistorial(false); }
+
+void tamanoTexto(int paso) {
+    const int nuevo = paso ? std::max(90, std::min(130, g_curso.ajustes.tamTexto + paso * 10)) : 100;
+    if (nuevo != g_curso.ajustes.tamTexto) {
+        g_curso.ajustes.tamTexto = nuevo;
+        aplicarTema();
+        hecho();
+    }
+    panel::avisar(L"Letra al " + std::to_wstring(nuevo) + L" %" + (nuevo == 130 ? L", la más grande" : nuevo == 90 ? L", la más pequeña" : L""));
+}
 
 bool confirmar(const std::wstring& texto) { return !g_curso.ajustes.confirmarBorrado || gui::preguntar(g_principal, texto); }
 
@@ -682,8 +726,8 @@ void borrarAsignatura(int i) {
     if (!valida(i)) return;
     if (!confirmar(L"¿Borrar la asignatura «" + gui::aW(g_curso.asignaturas[(std::size_t)i].nombre) + L"» y todas sus pruebas?\n\n(su carpeta de apuntes no se toca)")) return;
     g_curso.asignaturas.erase(g_curso.asignaturas.begin() + (std::ptrdiff_t)i);
-    hecho();
     panel::irA(panel::S_ASIGNATURAS);
+    hecho(L"Asignatura borrada");
 }
 
 void abrirCarpeta(int i, int cual) {
@@ -753,7 +797,7 @@ void borrarPrueba(int i, int j) {
     Asignatura& a = g_curso.asignaturas[(std::size_t)i];
     if (!confirmar(L"¿Borrar la prueba «" + gui::aW(a.examenes[(std::size_t)j].nombre) + L"»?")) return;
     a.examenes.erase(a.examenes.begin() + (std::ptrdiff_t)j);
-    hecho();
+    hecho(L"Prueba borrada");
 }
 
 void ponerNota(int i, int j) {
@@ -769,8 +813,7 @@ void ponerNota(int i, int j) {
         return;
     e.calificado = !campos[0].valor.empty();
     e.nota = e.calificado ? numero(campos[0].valor) : 0.0;
-    hecho();
-    if (e.calificado) panel::avisar(gui::aW(a.codigo) + L": llevas un " + panel::num(a.notaAcumulada()) + L" sobre 10.");
+    hecho(e.calificado ? gui::aW(a.codigo) + L": llevas un " + panel::num(a.notaAcumulada()) + L" sobre 10" : L"Nota quitada");
 }
 
 void quitarNota(int i, int j) {
@@ -778,7 +821,33 @@ void quitarNota(int i, int j) {
     Examen& e = g_curso.asignaturas[(std::size_t)i].examenes[(std::size_t)j];
     e.calificado = false;
     e.nota = 0.0;
-    hecho();
+    hecho(L"Nota quitada");
+}
+
+// Todas las que faltan de una vez: lo normal es ponerse al dia con varias.
+void ponerNotas(int asignatura) {
+    std::vector<plan::Prueba> v;
+    for (const plan::Prueba& q : plan::notasPorPoner(g_curso, plan::soloDia(Fecha::hoy())))
+        if (asignatura < 0 || (int)q.asignatura == asignatura) v.push_back(q);
+    if (v.empty()) return;
+    std::vector<gui::Campo> campos;
+    for (const plan::Prueba& q : v) {
+        const Asignatura& a = g_curso.asignaturas[q.asignatura];
+        const Examen& e = a.examenes[q.examen];
+        campos.push_back(gui::Campo(gui::aW(e.nombre) + (asignatura < 0 ? L" de " + gui::aW(a.codigo) : L"") + L" (" + panel::diaCorto(e.fecha) + L")", L"", gui::Campo::Numero, 0, 10));
+        campos.back().opcional = true;
+        gui::pistaDelUltimo(campos, L"De 0 a 10. Vale el " + panel::num(e.ponderacion, 0) + L" %", L"");
+    }
+    if (!gui::formulario(g_principal, L"Notas que faltan", campos, L"Pon las que sepas y deja vacías las demás: seguirán en la lista.", gui::ICONO_ESTRELLA)) return;
+    int n = 0;
+    for (std::size_t i = 0; i < v.size(); ++i) {
+        if (campos[i].valor.empty()) continue;
+        Examen& e = g_curso.asignaturas[v[i].asignatura].examenes[v[i].examen];
+        e.calificado = true;
+        e.nota = numero(campos[i].valor);
+        ++n;
+    }
+    if (n) hecho(n == 1 ? L"1 nota puesta" : std::to_wstring(n) + L" notas puestas");
 }
 
 // -------------------------------------------------- tareas, bloques y tiempo
@@ -894,7 +963,7 @@ void apuntarSesion() {
         return;
     }
     g_curso.sesiones.push_back(s);
-    hecho();
+    hecho(gui::aW(plan::duracion(s.minutos)) + L" apuntados");
 }
 
 // ------------------------------------------------------------------ perfil
@@ -1038,6 +1107,7 @@ int WINAPI WinMain(HINSTANCE instancia, HINSTANCE, LPSTR, int mostrar) {
                     MB_OK | MB_ICONWARNING);
         g_curso = Almacen::cursoDeEjemplo();
     }
+    g_historial.empezar(g_curso);
     ajustes::aplicarApariencia(g_curso);
     gui::modoOscuroDelSistema(gui::tema().oscuro);
     prepararCarpetasDelCurso(g_curso);
@@ -1068,7 +1138,7 @@ int WINAPI WinMain(HINSTANCE instancia, HINSTANCE, LPSTR, int mostrar) {
         r.right = r.left + w;
         r.bottom = r.top + h;
     }
-    g_principal = CreateWindowExW(0, panel::kClase, L"UNIVERSALIS", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, r.left, r.top, r.right - r.left, r.bottom - r.top, NULL, NULL,
+    g_principal = CreateWindowExW(0, panel::kClase, L"Hoy - Universalis", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, r.left, r.top, r.right - r.left, r.bottom - r.top, NULL, NULL,
                                   instancia, NULL);
     if (!g_principal) {
         MessageBoxW(NULL, L"No se pudo crear la ventana.", L"Universalis", MB_OK | MB_ICONERROR);
@@ -1080,13 +1150,16 @@ int WINAPI WinMain(HINSTANCE instancia, HINSTANCE, LPSTR, int mostrar) {
     ShowWindow(g_principal, maximizada && mostrar == SW_SHOWNORMAL ? SW_SHOWMAXIMIZED : mostrar);
     UpdateWindow(g_principal);
     leerActividadDelProfesor();
-    guiaSiEsLaPrimeraVez(g_principal);
 
     int numArgs = 0;
     LPWSTR* args = CommandLineToArgvW(GetCommandLineW(), &numArgs);
     if (args) {
         for (int i = 1; i < numArgs; ++i) {
             const std::wstring a = args[i];
+            if (a == L"--contraste") {  // como con un tema de contraste de Windows, para probarlo
+                gui::forzarContraste(true);
+                app::aplicarTema();
+            }
             if (a == L"--ajustes") app::ajustes();  // abre directamente los ajustes
             if (i + 1 >= numArgs) continue;
             if (a == L"--seccion") panel::irA((panel::Seccion)std::max(0, std::min((int)panel::S_TEMAS, (int)wcstol(args[i + 1], NULL, 10))));

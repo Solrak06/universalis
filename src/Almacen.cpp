@@ -278,6 +278,37 @@ bool Almacen::cargar(Curso& curso) {
     return true;
 }
 
+static void ponerDatos(js::Valor& raiz, const Curso& curso) {
+    js::Valor lista = js::Valor::array();
+    for (const auto& a : curso.asignaturas) lista.agregar(aJson(a));
+    raiz["asignaturas"] = lista;
+
+    raiz["perfil"] = aJson(curso.perfil);
+    js::Valor periodos = js::Valor::array();
+    for (const Periodo& p : curso.periodos) {
+        js::Valor v = js::Valor::objeto();
+        v["desde"] = js::Valor(fechaOpcional(p.desde));
+        v["hasta"] = js::Valor(fechaOpcional(p.hasta));
+        periodos.agregar(v);
+    }
+    raiz["periodos"] = periodos;
+    js::Valor tareas = js::Valor::array();
+    for (const auto& t : curso.tareas) tareas.agregar(aJson(t));
+    raiz["tareas"] = tareas;
+    js::Valor bloques = js::Valor::array();
+    for (const auto& b : curso.bloques) bloques.agregar(aJson(b));
+    raiz["bloques"] = bloques;
+    js::Valor sesiones = js::Valor::array();
+    for (const auto& s : curso.sesiones) sesiones.agregar(aJson(s));
+    raiz["sesiones"] = sesiones;
+}
+
+std::string Almacen::datos(const Curso& curso) {
+    js::Valor raiz = js::Valor::objeto();
+    ponerDatos(raiz, curso);
+    return raiz.volcar(0);
+}
+
 bool Almacen::guardar(const Curso& curso) {
     error_.clear();
     js::Valor raiz = js::Valor::objeto();
@@ -314,28 +345,7 @@ bool Almacen::guardar(const Curso& curso) {
     ajustes["objetivoDiario"] = js::Valor(a.objetivoDiario);
     ajustes["efectosAmbiente"] = js::Valor(a.efectosAmbiente);
     raiz["ajustes"] = ajustes;
-    js::Valor lista = js::Valor::array();
-    for (const auto& a : curso.asignaturas) lista.agregar(aJson(a));
-    raiz["asignaturas"] = lista;
-
-    raiz["perfil"] = aJson(curso.perfil);
-    js::Valor periodos = js::Valor::array();
-    for (const Periodo& p : curso.periodos) {
-        js::Valor v = js::Valor::objeto();
-        v["desde"] = js::Valor(fechaOpcional(p.desde));
-        v["hasta"] = js::Valor(fechaOpcional(p.hasta));
-        periodos.agregar(v);
-    }
-    raiz["periodos"] = periodos;
-    js::Valor tareas = js::Valor::array();
-    for (const auto& t : curso.tareas) tareas.agregar(aJson(t));
-    raiz["tareas"] = tareas;
-    js::Valor bloques = js::Valor::array();
-    for (const auto& b : curso.bloques) bloques.agregar(aJson(b));
-    raiz["bloques"] = bloques;
-    js::Valor sesiones = js::Valor::array();
-    for (const auto& s : curso.sesiones) sesiones.agregar(aJson(s));
-    raiz["sesiones"] = sesiones;
+    ponerDatos(raiz, curso);
 
     const std::string carpeta = rutas::padre(ruta_);
     if (!carpeta.empty() && !rutas::crearDirectorios(carpeta)) {

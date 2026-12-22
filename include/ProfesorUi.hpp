@@ -9,10 +9,12 @@
 
 #include <gdiplus.h>
 
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
 
+#include "Accesible.hpp"
 #include "Json.hpp"
 #include "Modelo.hpp"
 #include "ProfesorMotor.hpp"
@@ -87,7 +89,8 @@ enum Accion {
     A_VOLVER_PANEL,
     // musica: pestañas (ambientes / Spotify) y conector de Spotify
     A_MUSICA_PESTANA, A_SP_CONECTAR, A_SP_LISTA, A_SP_CONTROL, A_SP_ENLACE, A_SP_CUENTA, A_SP_DESCONECTAR,
-    A_SP_VOLUMEN
+    A_SP_VOLUMEN,
+    A_CAMPO  // un campo de escribir, para llegar a el con el tabulador (dato = su id)
 };
 
 struct Zona {
@@ -118,6 +121,8 @@ struct TareaIA {
     ULONGLONG inicio = 0;
     bool activa() const { return id != 0; }
 };
+
+struct Comando;
 
 struct Estado {
     HWND ventana = NULL;
@@ -159,6 +164,11 @@ struct Estado {
     int barraEncima = 0;       // la barra que esta bajo el raton (se ensancha)
     std::vector<Zona> zonas;
     int hoverAccion = A_NADA, hoverDato = -1;
+    // Teclado: zonas sin recortar (las que hay que bajar a buscar tambien cuentan) y donde esta el aro
+    std::vector<Zona> zonasTodas;
+    std::size_t delContenido = 0;  // las primeras de `zonasTodas` se desplazan con la pagina
+    bool foco = false;
+    int focoAccion = A_NADA, focoDato = -1;
     bool cerrando = false;
     bool volverAlPanel = false;  // se cierra para volver a la ventana principal (no para salir)
     // Indicador del menu lateral: se desliza de una opcion a otra
@@ -278,6 +288,11 @@ struct Estado {
     int comandosSel = 0;
     int comandosPrimero = 0;              // primera fila visible de la lista
     ULONGLONG comandosAbierta = 0;
+    // La ventana principal usa la misma caja con su propia lista
+    std::vector<Comando> (*listaComandos)(Estado*) = NULL;
+    const wchar_t* comandosAtajo = L"Ctrl+K";
+    const wchar_t* comandosEjemplo = L"Escribe una pantalla, un tema, una acción…";
+    const wchar_t* comandosMas = L"Escribe para ver también tus temas";
     bool atajos = false;                  // ayuda con los atajos de teclado (F1)
 
     // Pantalla de descanso con respiracion guiada
@@ -395,7 +410,18 @@ void botonIcono(Estado* s, HDC dc, RECT r, Icono i, const std::wstring& t, int a
                 EstiloBoton estilo = SECUNDARIO, bool activo = true);
 int chip(Estado* s, HDC dc, int x, int y, const std::wstring& t, bool elegido, int accion, int dato);
 int etiqueta(Estado* s, HDC dc, int x, int y, const std::wstring& t, COLORREF c);
-void interruptor(Estado* s, HDC dc, int x, int y, bool activo, const std::wstring& t, int accion);
+// `nombre`: lo que dice el lector de pantalla si el texto de al lado no basta («Sí»).
+void interruptor(Estado* s, HDC dc, int x, int y, bool activo, const std::wstring& t, int accion, const std::wstring& nombre = L"");
+
+// Teclado de las ventanas dibujadas: Tab recorre lo que se puede pulsar, Intro o Espacio lo pulsan.
+// Una capa que tapa lo demas (menu, paleta) vacia `zonas`, y con ella se va la marca que se pone al empezar.
+void empezarZonas(Estado* s);
+bool hayCapaEncima(Estado* s);
+// `desplazar` recibe cuanto hay que mover la pagina para ver lo enfocado.
+void moverFocoZonas(Estado* s, int paso, const std::function<void(int)>& desplazar);
+bool zonaEnfocada(Estado* s, Zona& z);
+void quitarFoco(Estado* s);
+void pintarFoco(Estado* s, HDC dc);
 void casilla(Estado* s, HDC dc, RECT r, bool marcada);
 void marca(HDC dc, int cx, int cy, int radio, bool bien);
 void spinner(Estado* s, HDC dc, int cx, int cy, int radio);
@@ -511,6 +537,17 @@ void empezarDescanso(Estado* s);       // descanso del temporizador ahora mismo 
 int minutosHoy(Estado* s);             // minutos de concentracion de hoy (contando el bloque en curso)
 
 // ================================ paleta de comandos y atajos de GuiProfesorComandos.cpp
+struct Comando {
+    std::wstring titulo;
+    std::wstring detalle;
+    std::wstring grupo;
+    Icono icono;
+    COLORREF color;
+    std::wstring atajo;
+    std::function<void(Estado*)> hacer;
+    bool soloBuscando = false;  // no sale con la caja vacia (temas: serian demasiados)
+    int puntos = 0;
+};
 void abrirComandos(Estado* s);
 void pintarComandos(Estado* s, HDC dc, RECT cliente);
 void pintarAtajos(Estado* s, HDC dc, RECT cliente);

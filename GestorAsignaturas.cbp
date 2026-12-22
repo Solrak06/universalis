@@ -20,6 +20,8 @@
 					<Add option="-mwindows" />
 					<Add option="-s" />
 					<Add library="gdiplus" />
+					<Add library="oleacc" />
+					<Add library="oleaut32" />
 					<Add library="advapi32" />
 					<Add library="winmm" />
                     <Add library="comctl32" />
@@ -81,11 +83,15 @@
         <Unit filename="src/GuiPanelSemana.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
         <Unit filename="src/GuiPanelNotas.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
         <Unit filename="src/GuiPanelDatos.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
+        <Unit filename="src/GuiPanelBuscar.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
+        <Unit filename="src/GuiAccesible.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
         <Unit filename="src/Spotify.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
         <Unit filename="src/Musica.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
         <Unit filename="include/ProfesorMotor.hpp" />
         <Unit filename="src/ProfesorMotor.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
 		<Unit filename="include/PanelUi.hpp" />
+		<Unit filename="include/Accesible.hpp" />
+		<Unit filename="include/Historial.hpp" />
 		<Unit filename="include/Planificador.hpp" />
 		<Unit filename="include/Json.hpp" />
 		<Unit filename="include/Modelo.hpp" />

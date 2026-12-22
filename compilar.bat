@@ -67,7 +67,7 @@ if defined WINDRES (
 
 REM ---------- 4. version grafica ----------
 echo [1/2] Compilando la version grafica (gestor_gui.exe)...
-"%GPP%" -std=c++17 -O2 -Wall -Iinclude %COMUNES% src\GuiMain.cpp src\GuiPanel.cpp src\GuiPanelSemana.cpp src\GuiPanelNotas.cpp src\GuiPanelDatos.cpp src\GuiProfesor.cpp src\GuiProfesorEstudio.cpp src\GuiProfesorHerramientas.cpp src\GuiAjustes.cpp src\GuiProfesorEnfoque.cpp src\GuiProfesorComandos.cpp src\GuiProfesorTemario.cpp src\GuiProfesorAmbiente.cpp src\Musica.cpp src\ProfesorMotor.cpp src\GuiUtil.cpp src\Spotify.cpp %RECURSO% -o gestor_gui.exe -mwindows %ESTATICO% -lgdiplus -lcomctl32 -lcomdlg32 -lshell32 -lole32 -lgdi32 -luser32 -lmsimg32 -ladvapi32 -lwinmm -lwinhttp -lbcrypt -lws2_32 > compilacion_gui.log 2>&1
+"%GPP%" -std=c++17 -O2 -Wall -Iinclude %COMUNES% src\GuiMain.cpp src\GuiPanel.cpp src\GuiPanelSemana.cpp src\GuiPanelNotas.cpp src\GuiPanelDatos.cpp src\GuiPanelBuscar.cpp src\GuiAccesible.cpp src\GuiProfesor.cpp src\GuiProfesorEstudio.cpp src\GuiProfesorHerramientas.cpp src\GuiAjustes.cpp src\GuiProfesorEnfoque.cpp src\GuiProfesorComandos.cpp src\GuiProfesorTemario.cpp src\GuiProfesorAmbiente.cpp src\Musica.cpp src\ProfesorMotor.cpp src\GuiUtil.cpp src\Spotify.cpp %RECURSO% -o gestor_gui.exe -mwindows %ESTATICO% -lgdiplus -loleacc -loleaut32 -lcomctl32 -lcomdlg32 -lshell32 -lole32 -lgdi32 -luser32 -lmsimg32 -ladvapi32 -lwinmm -lwinhttp -lbcrypt -lws2_32 > compilacion_gui.log 2>&1
 
 if not errorlevel 1 (
     echo       [OK] gestor_gui.exe
@@ -96,10 +96,13 @@ if not errorlevel 1 (
 )
 
 REM ---------- 6. pruebas de la musica (las ejecuta probar.bat) ----------
-"%GPP%" -std=c++17 -O2 -Iinclude pruebas\test_musica.cpp src\Musica.cpp src\Rutas.cpp src\GuiUtil.cpp src\Modelo.cpp src\Fecha.cpp src\Json.cpp src\Utilidades.cpp -o pruebas\test_musica.exe %ESTATICO% -lwinmm -lgdi32 -luser32 -lcomctl32 -lshell32 -lcomdlg32 -ladvapi32 -lmsimg32 -lgdiplus >nul 2>&1
+"%GPP%" -std=c++17 -O2 -Iinclude pruebas\test_musica.cpp src\Musica.cpp src\Rutas.cpp src\GuiUtil.cpp src\GuiAccesible.cpp src\Modelo.cpp src\Fecha.cpp src\Json.cpp src\Utilidades.cpp -o pruebas\test_musica.exe %ESTATICO% -lwinmm -lgdi32 -luser32 -lcomctl32 -lshell32 -lcomdlg32 -ladvapi32 -lmsimg32 -lgdiplus -lole32 -loleacc -loleaut32 >nul 2>&1
 
 REM ---------- 7. pruebas del planificador ----------
 "%GPP%" -std=c++17 -O2 -Iinclude pruebas\test_plan.cpp %COMUNES% -o pruebas\test_plan.exe %ESTATICO% -lshell32 >nul 2>&1
+
+REM ---------- 8. pruebas de deshacer y rehacer ----------
+"%GPP%" -std=c++17 -O2 -Iinclude pruebas\test_historial.cpp %COMUNES% -o pruebas\test_historial.exe %ESTATICO% -lshell32 >nul 2>&1
 
 del gestor_res.o >nul 2>nul
 

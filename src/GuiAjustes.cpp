@@ -277,7 +277,7 @@ void filaInterruptor(EstadoAj* o, HDC dc, int x, int& y, int w, const std::wstri
                      bool activo, int accion) {
     Estado* s = &o->ui;
     RECT c = fila(o, dc, x, y, w, nombre, ayuda, E(s, 34));
-    interruptor(s, dc, c.left, c.top, activo, activo ? L"Sí" : L"No", accion);
+    interruptor(s, dc, c.left, c.top, activo, activo ? L"Sí" : L"No", accion, nombre);
 }
 
 int indiceDe(const int* lista, int n, int valor) {
@@ -316,6 +316,8 @@ int vistaPrevia(EstadoAj* o, HDC dc, int x, int y, int w) {
     int alto = E(s, 286);
     RECT caja = rect(x, y, w, alto);
     cristal(dc, caja, E(s, 16));
+    accesible::texto(caja, L"Vista previa");
+    accesible::Callado callado;
     // Barra superior
     RECT franja = rect(x + E(s, 1), y + E(s, 1), w - E(s, 2), E(s, 40));
     {
@@ -422,13 +424,17 @@ void filaEstilos(EstadoAj* o, HDC dc, int x, int& y, int w) {
         if (e.cristal) redondeado(dc, rect(pr.left + E(s, 1), pr.top + E(s, 1), pr.right - pr.left - E(s, 2), E(s, 2)), E(s, 1),
                                   mezcla(panel, RGB(255, 255, 255), 0.22));
         HFONT f = muestra(o, e.fuente);
-        texto(dc, f, tinta, L"Aa", rect(pr.left + E(s, 8), pr.top + E(s, 4), E(s, 40), E(s, 22)), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        {
+            accesible::Callado callado;
+            texto(dc, f, tinta, L"Aa", rect(pr.left + E(s, 8), pr.top + E(s, 4), E(s, 40), E(s, 22)), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        }
         redondeado(dc, rect(pr.left + E(s, 8), pr.top + E(s, 30), (pr.right - pr.left) * 55 / 100, E(s, 5)), E(s, 2), mezcla(panel, tinta, 0.25));
         redondeado(dc, rect(pr.right - E(s, 46), pr.bottom - E(s, 20), E(s, 38), E(s, 13)), std::max(E(s, 2), E(s, 7) * e.esquinas / 100), acento);
         // Nombre y lema
         texto(dc, elegido ? s->f.negrita : s->f.texto, tm.texto, e.nombre, rect(r.left, r.bottom + E(s, 6), mw, E(s, 20)),
               DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         texto(dc, s->f.mini, tm.textoSuave, e.lema, rect(r.left, r.bottom + E(s, 25), mw, E(s, 16)), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        accesible::describir(accesible::OPCION, std::wstring(L"Estilo ") + e.nombre + L", " + e.lema, elegido);
         zona(s, rect(r.left, r.top, mw, mh + pie), C_ESTILO, i);
     }
     y += alto + E(s, 8);
@@ -467,6 +473,7 @@ int pintarApariencia(EstadoAj* o, HDC dc, int x, int y, int w) {
             redondeado(dc, rect(r.left + E(s, 10), r.top + E(s, 30), (mw - E(s, 20)) * 6 / 10, E(s, 8)), E(s, 4), tm.acento);
             texto(dc, elegida ? s->f.negrita : s->f.peque, elegida ? tm.texto : tm.textoSuave, gui::nombrePaleta(i),
                   rect(r.left - E(s, 4), r.bottom + E(s, 2), mw + E(s, 8), E(s, 22)), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            accesible::describir(accesible::OPCION, std::wstring(L"Paleta ") + gui::nombrePaleta(i), elegida);
             zona(s, rect(r.left, r.top, mw, mh + E(s, 24)), C_PALETA, i);
         }
     }
@@ -491,6 +498,7 @@ int pintarApariencia(EstadoAj* o, HDC dc, int x, int y, int w) {
             alguno = alguno || elegido;
             if (elegido) circulo(dc, cx, cy, d / 2, tm.panel, tm.texto, 2.0f);
             circulo(dc, cx, cy, elegido ? d / 2 - E(s, 5) : encima(s, C_ACENTO, i) ? d / 2 : d / 2 - E(s, 2), col);
+            accesible::describir(accesible::OPCION, L"Color de acento: " + gui::nombreDeColor(col), elegido);
             zona(s, rect(cx - d / 2, cy - d / 2, d, d), C_ACENTO, i);
         }
         int ox = c.left + (i % porFila) * (d + hueco), oy = c.top + (i / porFila) * (d + hueco);
@@ -504,6 +512,7 @@ int pintarApariencia(EstadoAj* o, HDC dc, int x, int y, int w) {
         if (!alguno) circulo(dc, otro.left + d / 2, oy + d / 2, d / 2 - E(s, 6), actual);
         texto(dc, s->f.peque, tm.texto, L"Otro…", rect(otro.left + (alguno ? 0 : d - E(s, 4)), oy, E(s, 96) - (alguno ? 0 : d - E(s, 4)), d),
               DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        accesible::describir(accesible::BOTON, alguno ? std::wstring(L"Otro color de acento…") : L"Otro color de acento…, ahora " + gui::nombreDeColor(actual));
         zona(s, otro, C_ACENTO_OTRO);
     }
 
@@ -552,6 +561,7 @@ int pintarTexto(EstadoAj* o, HDC dc, int x, int y, int w) {
             redondeado(dc, r, E(s, 17), elegido ? mezcla(tm.panel, tm.acento, tm.oscuro ? 0.32 : 0.16) : h ? tm.panelAlt : tm.panel,
                        elegido ? tm.acento : h ? mezcla(tm.borde, tm.acento, 0.4) : tm.borde, elegido ? 2 : 1);
             texto(dc, f, elegido ? tm.texto : tm.textoSuave, nombres[k], r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            accesible::describir(accesible::OPCION, std::wstring(L"Letra: ") + nombres[k], elegido);
             zona(s, r, C_FUENTE, i);
             cx += cw + E(s, 8);
         }
@@ -564,7 +574,9 @@ int pintarVentanas(EstadoAj* o, HDC dc, int x, int y, int w) {
     Ajustes& a = o->trabajo.ajustes;
     int y0 = y;
     cabeceraSeccion(o, dc, x, y, w, S_VENTANAS, L"");
-    filaInterruptor(o, dc, x, y, w, L"Animaciones", L"Fundidos entre pantallas y animaciones de los tests en el Profesor.", a.animaciones, C_ANIMACIONES);
+    filaInterruptor(o, dc, x, y, w, L"Animaciones",
+                    gui::sistemaSinAnimaciones() ? L"Windows las tiene quitadas en Accesibilidad, así que no se verán." : L"Fundidos entre pantallas y animaciones de los tests en el Profesor.",
+                    a.animaciones, C_ANIMACIONES);
     filaChips(o, dc, x, y, w, L"Ancho del contenido", L"En pantallas grandes, cuánto se estira el contenido del Profesor.",
               std::vector<std::wstring>(NOMBRES_ANCHURA, NOMBRES_ANCHURA + 3), a.anchura, C_ANCHURA);
     return y - y0 + E(s, 26);
@@ -587,7 +599,7 @@ int pintarCalendario(EstadoAj* o, HDC dc, int x, int y, int w) {
               C_OBJETIVO);
     filaInterruptor(o, dc, x, y, w, L"Ordenar asignaturas por día de clase", L"Si no, en el orden en que las añadiste.", a.ordenarPorDia,
                     C_ORDENAR);
-    filaInterruptor(o, dc, x, y, w, L"Preguntar antes de borrar", L"Asignaturas y pruebas.", a.confirmarBorrado, C_CONFIRMAR);
+    filaInterruptor(o, dc, x, y, w, L"Preguntar antes de borrar", L"Asignaturas y pruebas. Lo demás se borra sin preguntar, y todo se recupera con Ctrl+Z.", a.confirmarBorrado, C_CONFIRMAR);
     return y - y0 + E(s, 26);
 }
 
@@ -735,7 +747,8 @@ void pintar(EstadoAj* o, HDC dc) {
     const gui::Tema& tm = gui::tema();
     RECT cliente;
     GetClientRect(s->ventana, &cliente);
-    s->zonas.clear();
+    accesible::empezar(s->ventana);
+    empezarZonas(s);
     prepararFondo(s, dc, cliente.right, cliente.bottom);
     trozoDeFondo(s, dc, cliente);
     RECT barra = {0, 0, cliente.right, altoBarra(s)};
@@ -756,6 +769,10 @@ void pintar(EstadoAj* o, HDC dc) {
     y += pintarDatos(o, dc, x, y, ancho);
     // Que la ultima seccion pueda subir hasta arriba
     s->altoContenido = std::max((int)(y + s->scroll - cuerpo.top) + E(s, 20), o->seccionY[S_DATOS] + s->altoVisible - E(s, 40));
+    s->zonasTodas = s->zonas;
+    if (o->rectTitulo.right > o->rectTitulo.left) s->zonasTodas.push_back({o->rectTitulo, A_CAMPO, ID_TITULO});
+    s->delContenido = s->zonasTodas.size();
+    const std::size_t propias = s->zonas.size();
     for (Zona& z : s->zonas) {
         RECT visible;
         if (!IntersectRect(&visible, &z.r, &cuerpo)) z.accion = A_NADA;
@@ -777,6 +794,17 @@ void pintar(EstadoAj* o, HDC dc) {
     pintarPie(o, dc, pie);
     pintarBarra(o, dc, barra);
     colocarTitulo(o);
+    s->zonasTodas.insert(s->zonasTodas.end(), s->zonas.begin() + (std::ptrdiff_t)propias, s->zonas.end());
+    pintarFoco(s, dc);
+    accesible::acabar(s->ventana);
+}
+
+// Tab dentro del campo del titulo: sigue con el resto de la ventana.
+LRESULT CALLBACK procTitulo(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) {
+    if (msg == WM_NCDESTROY) RemoveWindowSubclass(h, procTitulo, 1);
+    if (msg == WM_KEYDOWN && (wp == VK_TAB || wp == VK_ESCAPE)) return SendMessageW(GetParent(h), msg, wp, lp);
+    if (msg == WM_CHAR && (wp == VK_TAB || wp == VK_ESCAPE || wp == VK_RETURN)) return 0;
+    return DefSubclassProc(h, msg, wp, lp);
 }
 
 std::wstring textoTitulo(EstadoAj* o) {
@@ -889,7 +917,20 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     }
     if (!o) return DefWindowProcW(w, msg, wp, lp);
     Estado* s = &o->ui;
+    LRESULT accesibleR = 0;
+    if (accesible::mensaje(w, msg, wp, lp, accesibleR)) return accesibleR;
     switch (msg) {
+        case accesible::WM_PULSAR:
+            ejecutar(o, (int)wp, (int)lp);
+            return 0;
+        case accesible::WM_ENFOCAR:
+            s->foco = wp != 0;
+            s->focoAccion = (int)wp;
+            s->focoDato = (int)lp;
+            SetFocus(w);
+            accesible::foco(w, (int)wp, (int)lp);
+            InvalidateRect(w, NULL, FALSE);
+            return 0;
         case WM_NCCALCSIZE:
             if (wp) {
                 NCCALCSIZE_PARAMS* p = (NCCALCSIZE_PARAMS*)lp;
@@ -918,6 +959,8 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
                                         10, 10, w, (HMENU)(INT_PTR)ID_TITULO, GetModuleHandleW(NULL), NULL);
             SendMessageW(o->titulo, WM_SETFONT, (WPARAM)s->f.texto, TRUE);
             SendMessageW(o->titulo, EM_SETCUEBANNER, TRUE, (LPARAM)L"Mi curso");
+            SetWindowSubclass(o->titulo, procTitulo, 1, 0);
+            accesible::nombrar(o->titulo, L"Nombre del curso");
             SetWindowPos(w, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
             return 0;
         case WM_GETMINMAXINFO: {
@@ -967,6 +1010,7 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             break;
         case WM_LBUTTONDOWN:
             SetFocus(w);
+            quitarFoco(s);
             return 0;
         case WM_LBUTTONUP: {
             POINT pt = {(short)LOWORD(lp), (short)HIWORD(lp)};
@@ -985,6 +1029,15 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         }
         case WM_KEYDOWN: {
             int maximo = std::max(0, s->altoContenido - s->altoVisible);
+            Zona z;
+            if (wp == VK_TAB) {
+                moverFocoZonas(s, GetKeyState(VK_SHIFT) & 0x8000 ? -1 : 1, [s, maximo](int d) { s->scroll = std::max(0, std::min(maximo, s->scroll + d)); });
+                return 0;
+            }
+            if ((wp == VK_RETURN || wp == VK_SPACE) && zonaEnfocada(s, z)) {
+                ejecutar(o, z.accion, z.dato);
+                return 0;
+            }
             if (wp == VK_ESCAPE) cerrar(o, false);
             else if (wp == 'S' && (GetKeyState(VK_CONTROL) & 0x8000)) cerrar(o, true);
             else if (wp == VK_NEXT) s->scroll = std::min(maximo, s->scroll + s->altoVisible * 8 / 10);

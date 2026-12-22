@@ -20,18 +20,6 @@ namespace {
 const int FILAS_VISIBLES = 8;
 const COLORREF ORO = RGB(250, 204, 21);
 
-struct Comando {
-    std::wstring titulo;
-    std::wstring detalle;
-    std::wstring grupo;
-    Icono icono;
-    COLORREF color;
-    std::wstring atajo;
-    std::function<void(Estado*)> hacer;
-    bool soloBuscando = false;  // no sale con la caja vacia (temas: serian demasiados)
-    int puntos = 0;
-};
-
 wchar_t sinTilde(wchar_t c) {
     c = (wchar_t)towlower(c);
     switch (c) {
@@ -264,7 +252,7 @@ std::vector<Comando> todos(Estado* s) {
 }
 
 std::vector<Comando> filtrados(Estado* s) {
-    std::vector<Comando> v = todos(s);
+    std::vector<Comando> v = s->listaComandos ? s->listaComandos(s) : todos(s);
     std::vector<Comando> r;
     for (Comando& c : v) {
         c.puntos = puntuar(c, s->comandosTexto);
@@ -278,6 +266,7 @@ std::vector<Comando> filtrados(Estado* s) {
 void cerrarComandos(Estado* s) {
     s->comandos = false;
     s->comandosTexto.clear();
+    accesible::foco(s->ventana, s->foco ? s->focoAccion : 0, s->focoDato);
     InvalidateRect(s->ventana, NULL, FALSE);
 }
 
@@ -294,6 +283,7 @@ void mover(Estado* s, int delta, int total) {
     s->comandosSel = std::max(0, std::min(total - 1, s->comandosSel + delta));
     if (s->comandosSel < s->comandosPrimero) s->comandosPrimero = s->comandosSel;
     if (s->comandosSel >= s->comandosPrimero + FILAS_VISIBLES) s->comandosPrimero = s->comandosSel - FILAS_VISIBLES + 1;
+    accesible::foco(s->ventana, A_COMANDO, s->comandosSel);
     InvalidateRect(s->ventana, NULL, FALSE);
 }
 
@@ -321,6 +311,7 @@ int tecla(Estado* s, HDC dc, int x, int cy, const std::wstring& t, COLORREF fond
 int combinacion(Estado* s, HDC dc, int x, int cy, const std::wstring& atajo, COLORREF fondo, COLORREF borde, COLORREF tinta,
                 bool medir = false) {
     int x0 = x;
+    accesible::Callado callado;
     std::wstring parte;
     auto soltar = [&]() {
         if (parte.empty()) return;
@@ -352,6 +343,7 @@ void abrirComandos(Estado* s) {
     s->comandosPrimero = 0;
     s->comandosAbierta = GetTickCount64();
     SetFocus(s->ventana);  // las letras llegan a la ventana, no al campo de texto que tuviera el foco
+    accesible::foco(s->ventana, A_COMANDO, 0);
     InvalidateRect(s->ventana, NULL, FALSE);
 }
 
@@ -361,17 +353,18 @@ int pintarCajaComandos(Estado* s, HDC dc, int izquierda, int derecha, int alto) 
     int disponible = derecha - izquierda;
     if (disponible < E(s, 150)) return 0;  // estrecha, el texto se corta con «…»
     int w = std::min(E(s, 320), disponible);
-    const COLORREF fondo = gui::colorBarraSuperior();
-    const COLORREF caja = mezcla(fondo, RGB(255, 255, 255), encima(s, A_COMANDOS) ? 0.13 : 0.07);
-    const COLORREF suave = mezcla(gui::textoBarraSuperior(), fondo, 0.4);
+    const bool fuerte = gui::sistemaConContraste();
+    const COLORREF fondo = gui::colorBarraSuperior(), tinta = gui::textoBarraSuperior();  // hacia la tinta: vale con barras oscuras y claras
+    const COLORREF caja = mezcla(fondo, tinta, encima(s, A_COMANDOS) ? 0.13 : 0.07);
+    const COLORREF suave = fuerte ? tinta : mezcla(tinta, fondo, 0.3);
     RECT r = rect(izquierda, (alto - E(s, 32)) / 2, w, E(s, 32));  // siempre en el mismo sitio
-    redondeado(dc, r, E(s, 10), caja, mezcla(caja, RGB(255, 255, 255), 0.08));
+    redondeado(dc, r, E(s, 10), caja, mezcla(caja, tinta, fuerte ? 1.0 : 0.12));
     icono(s, dc, I_BUSCAR, r.left + E(s, 18), (r.top + r.bottom) / 2, E(s, 14), suave);
-    int kw = combinacion(s, dc, 0, 0, L"Ctrl+K", 0, 0, 0, true);
+    int kw = combinacion(s, dc, 0, 0, s->comandosAtajo, 0, 0, 0, true);
     texto(dc, s->f.peque, suave, L"Buscar o ir a…", rect(r.left + E(s, 34), r.top, w - E(s, 44) - kw, r.bottom - r.top),
           DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-    combinacion(s, dc, r.right - E(s, 8) - kw, (r.top + r.bottom) / 2, L"Ctrl+K", mezcla(caja, RGB(255, 255, 255), 0.06),
-                mezcla(caja, RGB(255, 255, 255), 0.16), suave);
+    combinacion(s, dc, r.right - E(s, 8) - kw, (r.top + r.bottom) / 2, s->comandosAtajo, mezcla(caja, tinta, 0.06),
+                mezcla(caja, tinta, fuerte ? 1.0 : 0.16), suave);
     zona(s, r, A_COMANDOS);
     return w;
 }
@@ -402,7 +395,7 @@ void pintarComandos(Estado* s, HDC dc, RECT cliente) {
     icono(s, dc, I_BUSCAR, x + E(s, 30), cy, E(s, 20), tm.acento);
     RECT rt = rect(x + E(s, 56), y, w - E(s, 140), cabeza);
     if (s->comandosTexto.empty()) {
-        texto(dc, s->f.subtitulo, mezcla(tm.textoSuave, tm.panel, 0.2), L"Escribe una pantalla, un tema, una acción…", rt,
+        texto(dc, s->f.subtitulo, mezcla(tm.textoSuave, tm.panel, 0.2), s->comandosEjemplo, rt,
               DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
         linea(dc, (float)rt.left, (float)(cy - E(s, 12)), (float)rt.left, (float)(cy + E(s, 12)), tm.acento, (float)E(s, 2));
     } else {
@@ -459,6 +452,7 @@ void pintarComandos(Estado* s, HDC dc, RECT cliente) {
             texto(dc, s->f.mini, tm.textoSuave, c.detalle, rect(tx, r.top + E(s, 27), derechaTexto - tx, E(s, 18)),
                   DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
         }
+        accesible::describir(accesible::MENU, c.titulo + (c.detalle.empty() ? L"" : L", " + c.detalle));
         zona(s, r, A_COMANDO, i);
         fy += fila;
     }
@@ -482,7 +476,7 @@ void pintarComandos(Estado* s, HDC dc, RECT cliente) {
     ayuda(L"↑+↓", L"moverse");
     ayuda(L"Intro", L"abrir");
     ayuda(L"Esc", L"cerrar");
-    std::wstring cuenta = s->comandosTexto.empty() ? L"Escribe para ver también tus temas"
+    std::wstring cuenta = s->comandosTexto.empty() ? s->comandosMas
                                                    : std::to_wstring(total) + (total == 1 ? L" resultado" : L" resultados");
     texto(dc, s->f.mini, mezcla(tm.textoSuave, tm.panel, 0.2), cuenta, rect(px, py, x + w - E(s, 20) - px, pie),
           DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);

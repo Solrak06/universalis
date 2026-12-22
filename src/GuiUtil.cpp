@@ -11,6 +11,7 @@
 
 #include <map>
 
+#include "Accesible.hpp"
 #include "Modelo.hpp"
 #include "Rutas.hpp"
 
@@ -97,6 +98,13 @@ void ponerEstilo(const Estilo& e) {
     if (g_estilo.paleta < 0 || g_estilo.paleta >= N_PALETAS) g_estilo.paleta = 0;
     g_estilo.texto = g_estilo.texto < 85 ? 85 : g_estilo.texto > 135 ? 135 : g_estilo.texto;
     g_estilo.esquinas = g_estilo.esquinas < 0 ? 0 : g_estilo.esquinas > 200 ? 200 : g_estilo.esquinas;
+    if (sistemaSinAnimaciones()) g_estilo.animaciones = false;
+    if (sistemaConContraste()) {  // sin halos, brillos ni transparencias
+        g_estilo.contraste = true;
+        g_estilo.cristal = false;
+        g_estilo.fondo = 0;
+        g_estilo.efectosAmbiente = false;
+    }
     if (fuentes) borrarFuentes();
 }
 
@@ -118,6 +126,39 @@ bool sistemaEnOscuro() {
                      L"AppsUseLightTheme", RRF_RT_REG_DWORD, NULL, &valor, &tam) != ERROR_SUCCESS)
         return false;
     return valor == 0;
+}
+
+namespace { bool g_forzarContraste = false; }
+
+void forzarContraste(bool si) { g_forzarContraste = si; }
+
+bool sistemaConContraste() {
+    HIGHCONTRASTW h;
+    ZeroMemory(&h, sizeof(h));
+    h.cbSize = sizeof(h);
+    return g_forzarContraste || (SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(h), &h, 0) && (h.dwFlags & HCF_HIGHCONTRASTON));
+}
+
+bool sistemaSinAnimaciones() {
+    BOOL si = TRUE;
+    return SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &si, 0) && !si;
+}
+
+std::wstring nombreDeColor(COLORREF c) {
+    const int r = GetRValue(c), g = GetGValue(c), b = GetBValue(c), mx = std::max(r, std::max(g, b)), mn = std::min(r, std::min(g, b));
+    if (mx < 30) return L"negro";
+    if (mn > 235) return L"blanco";
+    const double d = mx - mn, luz = (mx + mn) / 510.0;
+    std::wstring t;
+    if (d < 28) {
+        t = L"gris";
+    } else {
+        double h = mx == r ? 60 * ((g - b) / d) : mx == g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4);
+        if (h < 0) h += 360;
+        t = h < 14 || h >= 345 ? L"rojo" : h < 42 ? L"naranja" : h < 66 ? L"amarillo" : h < 90 ? L"lima" : h < 158 ? L"verde" : h < 186 ? L"turquesa"
+            : h < 208 ? L"celeste" : h < 236 ? L"azul" : h < 256 ? L"añil" : h < 288 ? L"morado" : L"rosa";
+    }
+    return t + (luz < 0.32 ? L" oscuro" : luz > 0.72 ? L" claro" : L"");
 }
 
 int radioEstilo(int radio) { return radio * g_estilo.esquinas / 100; }
@@ -221,6 +262,21 @@ COLORREF tintaSobre(COLORREF fondo) {
     return l > 0.30 ? RGB(14, 17, 24) : RGB(255, 255, 255);
 }
 
+// Los colores del tema de contraste de Windows, que los ha elegido la persona.
+static Tema temaDeContraste() {
+    const COLORREF fondo = GetSysColor(COLOR_WINDOW), tinta = GetSysColor(COLOR_WINDOWTEXT);
+    Tema t = componerTema(contrasteEntre(fondo, RGB(255, 255, 255)) > contrasteEntre(fondo, RGB(0, 0, 0)), 0, 0, true);
+    t.fondo = t.panel = fondo;
+    t.panelAlt = mezclar(fondo, tinta, 0.10);
+    t.texto = t.textoSuave = t.borde = tinta;
+    t.acento = t.seleccion = GetSysColor(COLOR_HIGHLIGHT);
+    t.textoSeleccion = GetSysColor(COLOR_HIGHLIGHTTEXT);
+    COLORREF* tintas[] = {&t.ok, &t.medio, &t.mal};
+    for (COLORREF* c : tintas)
+        for (int n = 0; n < 40 && contrasteEntre(*c, t.panel) < 7; ++n) *c = mezclar(*c, tinta, 0.06);
+    return t;
+}
+
 void ponerTema(bool oscuro, COLORREF acento, int escala) {
     if (escala < 100) escala = 100;
     if (escala > 150) escala = 150;
@@ -228,7 +284,7 @@ void ponerTema(bool oscuro, COLORREF acento, int escala) {
         g_escala = escala;
         borrarFuentes();
     }
-    g_tema = componerTema(oscuro, acento, g_estilo.paleta, g_estilo.contraste);
+    g_tema = sistemaConContraste() ? temaDeContraste() : componerTema(oscuro, acento, g_estilo.paleta, g_estilo.contraste);
 
     if (g_brochaFondo) DeleteObject(g_brochaFondo);
     if (g_brochaPanel) DeleteObject(g_brochaPanel);
@@ -283,6 +339,7 @@ COLORREF colorDeNota(double nota) {
 
 COLORREF colorBarraSuperior() {
     const Tema& t = tema();
+    if (sistemaConContraste()) return t.fondo;
     switch (g_estilo.barra) {
         case 1: return RGB(30, 32, 39);                                          // grafito
         case 2: return mezclar(RGB(8, 9, 12), t.acento, 0.36);                   // tinte del acento
@@ -292,7 +349,7 @@ COLORREF colorBarraSuperior() {
     }
 }
 
-COLORREF textoBarraSuperior() { return RGB(242, 244, 248); }
+COLORREF textoBarraSuperior() { return sistemaConContraste() ? tema().texto : RGB(242, 244, 248); }
 
 // ------------------------------------------------------------------ fuentes
 
@@ -1203,6 +1260,8 @@ const int ID_CUADRO_NO = 2;
 
 LRESULT CALLBACK procCuadro(HWND h, UINT mensaje, WPARAM wp, LPARAM lp) {
     EstadoCuadro* e = reinterpret_cast<EstadoCuadro*>(GetWindowLongPtrW(h, GWLP_USERDATA));
+    LRESULT leido = 0;
+    if (accesible::mensaje(h, mensaje, wp, lp, leido)) return leido;
 
     switch (mensaje) {
         case WM_ERASEBKGND:
@@ -1220,6 +1279,9 @@ LRESULT CALLBACK procCuadro(HWND h, UINT mensaje, WPARAM wp, LPARAM lp) {
             DeleteObject(fondo);
 
             if (e) {
+                accesible::empezar(h);
+                accesible::texto(cliente, e->texto);
+                accesible::acabar(h);
                 const int lado = escalar(46);
                 RECT ri = {24, 24, 24 + lado, 24 + lado};
                 {
@@ -1454,10 +1516,37 @@ RECT rectMuestra(int indice) {
 LRESULT CALLBACK procColores(HWND h, UINT mensaje, WPARAM wp, LPARAM lp) {
     EstadoColores* e = reinterpret_cast<EstadoColores*>(GetWindowLongPtrW(h, GWLP_USERDATA));
     const int total = (int)(sizeof(kMuestras) / sizeof(kMuestras[0]));
+    LRESULT leido = 0;
+    if (accesible::mensaje(h, mensaje, wp, lp, leido)) return leido;
+    auto elegir = [&](int i) {
+        if (!e || i < 0 || i >= total) return;
+        e->seleccion = i;
+        e->elegido = kMuestras[i];
+        e->aceptado = true;
+        DestroyWindow(h);
+    };
 
     switch (mensaje) {
         case WM_ERASEBKGND:
             return 1;
+        case WM_GETDLGCODE:
+            return DLGC_WANTARROWS | DLGC_WANTCHARS;
+        case WM_KEYDOWN: {  // flechas para moverse, Intro o Espacio para elegir
+            if (!e) return 0;
+            const int paso = wp == VK_RIGHT ? 1 : wp == VK_LEFT ? -1 : wp == VK_DOWN ? COLUMNAS : wp == VK_UP ? -COLUMNAS : 0;
+            if (paso) {
+                const int i = e->seleccion < 0 ? 0 : e->seleccion + paso;
+                if (i >= 0 && i < total) e->seleccion = i;
+                accesible::foco(h, 1, e->seleccion);
+                InvalidateRect(h, NULL, FALSE);
+            } else if (wp == VK_SPACE || wp == VK_RETURN) {
+                elegir(e->seleccion);
+            }
+            return 0;
+        }
+        case accesible::WM_PULSAR:
+            elegir((int)lp);
+            return 0;
 
         case WM_PAINT: {
             PAINTSTRUCT ps;
@@ -1470,9 +1559,12 @@ LRESULT CALLBACK procColores(HWND h, UINT mensaje, WPARAM wp, LPARAM lp) {
             FillRect(dc, &cliente, fondo);
             DeleteObject(fondo);
 
+            accesible::empezar(h);
             for (int i = 0; i < total; ++i) {
                 RECT r = rectMuestra(i);
                 bool elegido = (e && e->seleccion == i);
+                accesible::describir(accesible::OPCION, nombreDeColor(kMuestras[i]), elegido);
+                accesible::zona(r, 1, i, false);
 
                 HBRUSH b = CreateSolidBrush(kMuestras[i]);
                 HPEN p = CreatePen(PS_SOLID, elegido ? 3 : 1,
@@ -1485,6 +1577,7 @@ LRESULT CALLBACK procColores(HWND h, UINT mensaje, WPARAM wp, LPARAM lp) {
                 DeleteObject(b);
                 DeleteObject(p);
             }
+            accesible::acabar(h);
             EndPaint(h, &ps);
             return 0;
         }
@@ -1496,12 +1589,7 @@ LRESULT CALLBACK procColores(HWND h, UINT mensaje, WPARAM wp, LPARAM lp) {
             for (int i = 0; i < total; ++i) {
                 RECT r = rectMuestra(i);
                 if (PtInRect(&r, p)) {
-                    if (e) {
-                        e->seleccion = i;
-                        e->elegido = kMuestras[i];
-                        e->aceptado = true;
-                    }
-                    DestroyWindow(h);
+                    elegir(i);
                     return 0;
                 }
             }
@@ -1584,6 +1672,8 @@ bool elegirColor(HWND padre, COLORREF actual, COLORREF& elegido) {
     barraDeTituloOscura(ventana);
     ShowWindow(ventana, SW_SHOW);
     UpdateWindow(ventana);
+    SetFocus(ventana);
+    if (estado.seleccion >= 0) accesible::foco(ventana, 1, estado.seleccion);
     bucleModal(ventana, padre);
 
     if (estado.aceptado) elegido = estado.elegido;
@@ -1866,6 +1956,15 @@ bool leerValores(HWND ventana, EstadoFormulario* estado) {
     return true;
 }
 
+void marcoDeFoco(HDC dc, const RECT& r) {
+    HPEN p = CreatePen(PS_SOLID, 2, mezclar(tema().acento, tema().texto, 0.45));
+    HGDIOBJ pv = SelectObject(dc, p), bv = SelectObject(dc, GetStockObject(NULL_BRUSH));
+    RoundRect(dc, r.left + 1, r.top + 1, r.right, r.bottom, 8, 8);
+    SelectObject(dc, bv);
+    SelectObject(dc, pv);
+    DeleteObject(p);
+}
+
 void dibujarCasilla(const DRAWITEMSTRUCT* di, bool marcada, const std::wstring& etiqueta) {
     const Tema& t = tema();
     FillRect(di->hDC, &di->rcItem, brochaFondo());
@@ -1905,6 +2004,7 @@ void dibujarCasilla(const DRAWITEMSTRUCT* di, bool marcada, const std::wstring& 
     HGDIOBJ fv = SelectObject(di->hDC, fuenteInterfaz());
     DrawTextW(di->hDC, etiqueta.c_str(), -1, &texto, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     SelectObject(di->hDC, fv);
+    if (di->itemState & ODS_FOCUS) marcoDeFoco(di->hDC, di->rcItem);
 }
 
 void dibujarMuestraColor(const DRAWITEMSTRUCT* di, COLORREF color) {
@@ -1918,6 +2018,37 @@ void dibujarMuestraColor(const DRAWITEMSTRUCT* di, COLORREF color) {
     SelectObject(di->hDC, lv);
     DeleteObject(brocha);
     DeleteObject(lapiz);
+    if (di->itemState & ODS_FOCUS) marcoDeFoco(di->hDC, di->rcItem);
+}
+
+// El lector de pantalla dice la etiqueta, el ejemplo y, en las casillas y colores, como esta.
+void nombrarCampo(HWND control, const Campo& c, bool marcada, COLORREF color) {
+    std::wstring t = c.etiqueta;
+    if (c.tipo == Campo::Casilla) t += marcada ? L", marcada" : L", sin marcar";
+    if (c.tipo == Campo::Color) t += L": " + nombreDeColor(color);
+    if (!c.ayuda.empty()) t += L". " + c.ayuda;
+    else if (!c.pista.empty()) t += L". " + c.pista;
+    accesible::nombrar(control, t);
+}
+
+// Al llegar con el tabulador a un campo que no se ve, el formulario se desplaza hasta el.
+void traerALaVista(HWND ventana) {
+    static HWND ultimo = NULL;
+    const HWND f = GetFocus();
+    if (f == ultimo || !f || GetParent(f) != ventana) return;
+    ultimo = f;
+    RECT r, c;
+    GetWindowRect(f, &r);
+    MapWindowPoints(NULL, ventana, (POINT*)&r, 2);
+    GetClientRect(ventana, &c);
+    for (int n = 0; n < 60 && r.bottom > c.bottom - 8; ++n) {
+        SendMessageW(ventana, WM_VSCROLL, SB_LINEDOWN, 0);
+        r.bottom -= escalar(44);
+    }
+    for (int n = 0; n < 60 && r.top < 8; ++n) {
+        SendMessageW(ventana, WM_VSCROLL, SB_LINEUP, 0);
+        r.top += escalar(44);
+    }
 }
 
 LRESULT CALLBACK procFormulario(HWND ventana, UINT mensaje, WPARAM wp, LPARAM lp) {
@@ -2057,6 +2188,8 @@ LRESULT CALLBACK procFormulario(HWND ventana, UINT mensaje, WPARAM wp, LPARAM lp
                     const Campo& c = (*estado->campos)[i];
                     if (c.tipo == Campo::Casilla) {
                         estado->marcados[i] = !estado->marcados[i];
+                        nombrarCampo(estado->controles[i], c, estado->marcados[i] != 0, 0);
+                        NotifyWinEvent(EVENT_OBJECT_NAMECHANGE, estado->controles[i], OBJID_CLIENT, CHILDID_SELF);
                         InvalidateRect(estado->controles[i], NULL, TRUE);
                         return 0;
                     }
@@ -2064,6 +2197,7 @@ LRESULT CALLBACK procFormulario(HWND ventana, UINT mensaje, WPARAM wp, LPARAM lp
                         COLORREF nuevo = estado->colores[i];
                         if (elegirColor(ventana, estado->colores[i], nuevo)) {
                             estado->colores[i] = nuevo;
+                            nombrarCampo(estado->controles[i], c, false, nuevo);
                             InvalidateRect(estado->controles[i], NULL, TRUE);
                         }
                         return 0;
@@ -2297,6 +2431,7 @@ bool formulario(HWND padre, const std::wstring& titulo, std::vector<Campo>& camp
         }
 
         estado.controles.push_back(control);
+        nombrarCampo(control, campo, estado.marcados[i] != 0, estado.colores[i]);
         y0 += separacion + (campo.ayuda.empty() ? 0 : altoAyuda);
     }
 
@@ -2328,6 +2463,7 @@ bool formulario(HWND padre, const std::wstring& titulo, std::vector<Campo>& camp
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
+        if (msg.message == WM_KEYDOWN && IsWindow(ventana)) traerALaVista(ventana);
     }
 
     if (padre) {

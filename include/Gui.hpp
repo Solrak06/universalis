@@ -78,6 +78,11 @@ int numPaletas();
 const wchar_t* nombrePaleta(int paleta);
 COLORREF muestraPaleta(int paleta, bool oscuro);  // color de fondo de la paleta (para las muestras)
 bool sistemaEnOscuro();                         // Windows usa el modo oscuro en las aplicaciones
+// Lo que se ha pedido en la Accesibilidad de Windows manda sobre los ajustes del programa.
+bool sistemaConContraste();                     // tema de contraste: se usan sus colores
+bool sistemaSinAnimaciones();
+void forzarContraste(bool si);                  // como si lo tuviera puesto (para probarlo)
+std::wstring nombreDeColor(COLORREF c);         // «azul oscuro»: para quien no lo ve
 int radioEstilo(int radio);                     // aplica el redondeo elegido
 double anchuraEstilo();                         // factor del ancho maximo del contenido
 COLORREF textoBarraSuperior();

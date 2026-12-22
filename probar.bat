@@ -29,5 +29,10 @@ if exist "pruebas\test_plan.exe" (
     "pruebas\test_plan.exe"
     if errorlevel 1 (echo. & echo  Hay pruebas del planificador que fallan. & pause & exit /b 1)
 )
+REM Pruebas de deshacer y rehacer (C++)
+if exist "pruebas\test_historial.exe" (
+    "pruebas\test_historial.exe"
+    if errorlevel 1 (echo. & echo  Hay pruebas de deshacer que fallan. & pause & exit /b 1)
+)
 echo. & echo  Todas las pruebas pasan.
 if /i not "%~1"=="auto" pause

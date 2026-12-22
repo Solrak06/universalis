@@ -36,8 +36,10 @@ void flecha(Panel* p, HDC dc, RECT r, int accion, int dato) {
     bool h = encima(s, accion, dato);
     redondeado(dc, r, E(s, 9), h ? mezcla(tm.panelAlt, tm.acento, 0.15) : tm.panelAlt, h ? mezcla(tm.borde, tm.acento, 0.5) : tm.borde);
     gui::dibujarIcono(dc, dato < 0 ? gui::ICONO_ANTERIOR : gui::ICONO_SIGUIENTE, (r.left + r.right) / 2, (r.top + r.bottom) / 2, E(s, 16), tm.texto);
+    const std::wstring t = accion == P_MES_MOVER ? (dato < 0 ? L"Mes anterior" : L"Mes siguiente") : (dato < 0 ? L"Semana anterior" : L"Semana siguiente");
+    accesible::describir(accesible::BOTON, t);
     zona(s, r, accion, dato);
-    anadirPista(p, r, accion == P_MES_MOVER ? (dato < 0 ? L"Mes anterior" : L"Mes siguiente") : (dato < 0 ? L"Semana anterior" : L"Semana siguiente"));
+    p->pistas.push_back({r, t});
 }
 
 // Lo que ocurre un dia sin una hora fija: pruebas, clases sin horario y tareas que vencen.
@@ -71,7 +73,7 @@ std::vector<Suelto> sueltos(const Fecha& d, bool clases) {
     return v;
 }
 
-void dibujarSuelto(Panel* p, HDC dc, RECT r, const Suelto& q) {
+void dibujarSuelto(Panel* p, HDC dc, RECT r, const Suelto& q, const Fecha& dia) {
     Estado* s = &p->ui;
     const gui::Tema& tm = gui::tema();
     const bool h = encima(s, q.accion, q.dato);
@@ -89,6 +91,7 @@ void dibujarSuelto(Panel* p, HDC dc, RECT r, const Suelto& q) {
         texto(dc, s->f.mini, q.hecho ? tm.textoSuave : tm.texto, q.t, rect(r.left + E(s, 17), r.top, r.right - r.left - E(s, 18), r.bottom - r.top),
               DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     }
+    accesible::describir(accesible::BOTON, q.t + L", " + diaLargo(dia));
     zona(s, r, q.accion, q.dato);
     anadirPista(p, r, q.pista);
 }
@@ -114,9 +117,13 @@ void dibujarBloque(Panel* p, HDC dc, RECT r, const Bloque& b, bool levantado) {
     }
     redondeado(dc, r, E(s, 7), fondo, h ? col : CLR_INVALID);
     redondeado(dc, rect(r.left, r.top + E(s, 3), E(s, 3), r.bottom - r.top - E(s, 6)), E(s, 1), b.hecho ? mezcla(tm.panel, col, 0.5) : col);
-    const int alto = r.bottom - r.top, x = r.left + E(s, 10), w = r.right - r.left - E(s, 14);
+    const bool fino = r.right - r.left < E(s, 54);
+    const int alto = r.bottom - r.top, x = r.left + E(s, fino ? 6 : 10), w = r.right - r.left - E(s, fino ? 7 : 14);
     const COLORREF tinta = b.hecho ? tm.textoSuave : tm.texto;
     std::wstring cod = gui::aW(b.asignatura.empty() ? b.que : b.asignatura), hora = gui::aW(plan::hora(b.inicio) + "–" + plan::hora(b.inicio + b.minutos));
+    if (anchoTexto(dc, s->f.mini, hora) > w) hora = gui::aW(plan::hora(b.inicio));  // entera o nada: «17:00–1…» no dice cuando acaba
+    const COLORREF suave = mezcla(tm.texto, fondo, b.hecho ? 0.34 : 0.18);           // sobre el color del bloque, no sobre el panel
+    const bool cabeHora = anchoTexto(dc, s->f.mini, hora) <= w;  // en los bloques que comparten hueco puede no caber ni eso
     int cw = w;
     if (b.hecho) {
         cw -= E(s, 18);
@@ -127,14 +134,15 @@ void dibujarBloque(Panel* p, HDC dc, RECT r, const Bloque& b, bool levantado) {
     if (alto < E(s, 34)) {
         texto(dc, s->f.mini, tinta, cod + L"  " + gui::aW(plan::hora(b.inicio)), rect(x, r.top, cw, alto), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     } else {
-        texto(dc, s->f.negrita, tinta, cod, rect(x, r.top + E(s, 4), cw, E(s, 20)), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        texto(dc, anchoTexto(dc, s->f.negrita, cod) > cw ? s->f.mini : s->f.negrita, tinta, cod, rect(x, r.top + E(s, 4), cw + E(s, 3), E(s, 20)), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
         int y = r.top + E(s, 23);
         if (!b.asignatura.empty() && y + E(s, 16) <= r.bottom) {
-            texto(dc, s->f.mini, mezcla(tinta, tm.textoSuave, 0.3), alto >= E(s, 56) ? gui::aW(b.que) : hora, rect(x, y, w, E(s, 16)), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+            const bool que = alto >= E(s, 56);
+            if (que || cabeHora) texto(dc, s->f.mini, suave, que ? gui::aW(b.que) : hora, rect(x, y, w, E(s, 16)), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
             y += E(s, 16);
         }
-        if (alto >= E(s, 56) && y + E(s, 16) <= r.bottom)
-            texto(dc, s->f.mini, tm.textoSuave, hora, rect(x, y, w, E(s, 16)), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        if (cabeHora && alto >= E(s, 56) && y + E(s, 16) <= r.bottom)
+            texto(dc, s->f.mini, suave, hora, rect(x, y, w, E(s, 16)), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     }
 }
 
@@ -152,9 +160,8 @@ int repartir(Panel* p) {
         return 0;
     }
     plan::ResultadoReparto r = plan::repartirSemana(c, lunesVisto(p), Fecha::hoy());
-    app::guardar();
-    if (r.bloques) avisar(plural(r.bloques, L"bloque", L"bloques") + L", " + gui::aW(plan::duracion(r.minutos)) + L" repartidos por fecha, peso y nota que necesitas.");
-    else avisar(lunesVisto(p).numeroDeDia() + 6 < Fecha::hoy().numeroDeDia() ? L"Esa semana ya ha pasado." : L"No queda tiempo libre esta semana. Prueba con la siguiente.");
+    app::guardar(r.bloques ? plural(r.bloques, L"rato de estudio", L"ratos de estudio") + L", " + gui::aW(plan::duracion(r.minutos)) + L" en total" : L"");
+    if (!r.bloques) avisar(lunesVisto(p).numeroDeDia() + 6 < Fecha::hoy().numeroDeDia() ? L"Esa semana ya ha pasado." : L"No queda tiempo libre esta semana. Prueba con la siguiente.");
     return r.bloques;
 }
 
@@ -190,9 +197,11 @@ int pintarSemana(Panel* p, HDC dc, Area a) {
     bx -= w;
     botonIcono(s, dc, rect(bx, a.y + E(s, 2), w, hb), I_CHISPA, tr, P_REPARTIR, 0, PRIMARIO);
     anadirPista(p, rect(bx, a.y + E(s, 2), w, hb), L"Reparte tus horas libres entre las pruebas que vienen. No toca lo hecho ni lo que has puesto o movido tú.");
-    w = anchoBoton(p, dc, L"Añadir");
+    const wchar_t* tn = a.w > E(s, 780) ? L"Añadir un rato" : L"Añadir";
+    w = anchoBoton(p, dc, tn);
     bx -= w + E(s, 8);
-    boton(s, dc, rect(bx, a.y + E(s, 2), w, hb), L"Añadir", P_BLOQUE_NUEVO);
+    boton(s, dc, rect(bx, a.y + E(s, 2), w, hb), tn, P_BLOQUE_NUEVO);
+    anadirPista(p, rect(bx, a.y + E(s, 2), w, hb), L"Un rato de estudio a la hora que quieras. También vale pulsar un hueco de la semana.");
     bx -= hb + E(s, 16);
     flecha(p, dc, rect(bx, a.y + E(s, 2), hb, hb), P_SEMANA_MOVER, 1);
     bx -= hb + E(s, 6);
@@ -227,12 +236,12 @@ int pintarSemana(Panel* p, HDC dc, Area a) {
         for (const auto& q : orden) {
             std::wstring t = gui::aW((q.first.empty() ? std::string("Otros") : q.first) + "  " + plan::duracion(q.second));
             int tw = anchoTexto(dc, s->f.peque, t);
-            if (x + tw + E(s, 20) > a.x + a.w - E(s, 90)) break;
+            if (x + tw + E(s, 20) > a.x + a.w - E(s, 150)) break;
             circulo(dc, x + E(s, 5), a.y + E(s, 27), E(s, 4), colorDeCodigo(q.first));
             texto(dc, s->f.peque, tm.textoSuave, t, rect(x + E(s, 15), a.y + E(s, 16), tw + 2, E(s, 22)), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
             x += tw + E(s, 34);
         }
-        if (previsto > hecho) enlace(p, dc, a.x + a.w, a.y + E(s, 14), L"Vaciar", P_VACIAR);
+        if (previsto > hecho) enlace(p, dc, a.x + a.w, a.y + E(s, 14), L"Vaciar la semana", P_VACIAR);
         a.y += E(s, 50);
     }
 
@@ -285,7 +294,7 @@ int pintarSemana(Panel* p, HDC dc, Area a) {
     for (int i = 0; i < 7; ++i) {
         int x = x0 + i * anchoDia;
         int n = (int)arriba[i].size(), ver = n > verSueltos ? verSueltos - 1 : n;
-        for (int k = 0; k < ver; ++k) dibujarSuelto(p, dc, rect(x + E(s, 3), y + k * E(s, 22), anchoDia - E(s, 6), E(s, 20)), arriba[i][(std::size_t)k]);
+        for (int k = 0; k < ver; ++k) dibujarSuelto(p, dc, rect(x + E(s, 3), y + k * E(s, 22), anchoDia - E(s, 6), E(s, 20)), arriba[i][(std::size_t)k], plan::sumarDias(lunes, i));
         if (n > ver) {
             RECT r = rect(x + E(s, 3), y + ver * E(s, 22), anchoDia - E(s, 6), E(s, 20));
             texto(dc, s->f.mini, tm.textoSuave, std::to_wstring(n - ver) + L" más", rect(r.left + E(s, 7), r.top, r.right - r.left, E(s, 20)), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
@@ -302,10 +311,12 @@ int pintarSemana(Panel* p, HDC dc, Area a) {
     auto yDe = [&](int minuto) { return y + (int)((long long)(minuto - desde) * altoHora / 60); };
     for (int h = 0; h <= horas; ++h) {
         redondeado(dc, rect(x0, y + h * altoHora, anchoDia * 7, 1), 0, mezcla(tm.panel, tm.borde, h == 0 ? 1.0 : 0.65));
+        accesible::Callado callado;  // cada rato ya dice su hora
         if (h < horas)
             texto(dc, s->f.mini, tm.textoSuave, gui::aW(plan::hora(desde + h * 60)), rect(a.x + E(s, 4), y + h * altoHora - E(s, 1), canal - E(s, 12), E(s, 16)), DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
     }
     for (int i = 1; i < 7; ++i) redondeado(dc, rect(x0 + i * anchoDia, y, 1, horas * altoHora), 0, mezcla(tm.panel, tm.borde, 0.5));
+    accesible::describir(accesible::NADA);
     zona(s, p->rejilla, P_REJILLA);
 
     for (int i = 0; i < 7; ++i) {
@@ -348,6 +359,8 @@ int pintarSemana(Panel* p, HDC dc, Area a) {
             const int util = anchoDia - E(s, 6), w = util / de[i];
             RECT r = rect(x0 + dia * anchoDia + E(s, 3) + col[i] * w, yDe(b.inicio) + 1, w - (col[i] + 1 < de[i] ? E(s, 2) : 0), std::max(E(s, 18), yDe(b.inicio + b.minutos) - yDe(b.inicio) - 2));
             dibujarBloque(p, dc, r, b, false);
+            accesible::describir(accesible::BOTON, gui::aW(b.asignatura.empty() ? b.que : b.asignatura + ", " + b.que) + L", " + diaLargo(b.dia) + L", de " + gui::aW(plan::hora(b.inicio)) + L" a " +
+                                                       gui::aW(plan::hora(b.inicio + b.minutos)) + (b.hecho ? L", hecho" : L""));
             zona(s, r, P_BLOQUE_MENU, b.id);
             p->bloques.push_back({r, b.id});
         }
@@ -366,9 +379,17 @@ int pintarSemana(Panel* p, HDC dc, Area a) {
         circulo(dc, x, yy, E(s, 4), tm.mal);
     }
     if (!previsto) {
-        RECT r = {p->rejilla.left + E(s, 40), p->rejilla.top + E(s, 30), p->rejilla.right - E(s, 40), p->rejilla.top + E(s, 160)};
+        const bool sin = c.asignaturas.empty();  // sin asignaturas no hay nada que repartir: se empieza por ahi
+        RECT r = {p->rejilla.left + E(s, 40), p->rejilla.top + E(s, 30), p->rejilla.right - E(s, 40), p->rejilla.top + E(s, sin ? 210 : 160)};
         redondeado(dc, r, E(s, 12), tm.panel, tm.borde);
-        vacio(p, dc, r, L"Reparte la semana con un clic", L"El tiempo va a lo que antes llega, más pesa y más nota necesita. Luego arrastra los bloques donde te vengan bien o pulsa un hueco para añadir uno.");
+        vacio(p, dc, {r.left, r.top, r.right, r.bottom - E(s, sin ? 56 : 0)}, sin ? L"Primero, tus asignaturas" : L"Aún no hay plan para esta semana",
+              sin ? L"Añádelas con sus pruebas y aquí tendrás un plan de estudio hecho para tus horas libres."
+                  : L"«Repartir la semana» da más tiempo a lo que antes llega, más pesa y más nota necesita. Después puedes mover cada rato.");
+        if (sin) {
+            const int wn = anchoBoton(p, dc, L"Nueva asignatura") + E(s, 10);
+            zona(s, r, A_BLOQUEO);  // que pulsar el cartel no cree un rato debajo
+            boton(s, dc, rect((r.left + r.right - wn) / 2, r.bottom - E(s, 62), wn, E(s, 40)), L"Nueva asignatura", P_ASIG_NUEVA, 0, PRIMARIO);
+        }
     }
     return caja.bottom;
 }
@@ -422,7 +443,7 @@ int pintarMes(Panel* p, HDC dc, Area a) {
         return (off + dia - 1) / 7;
     };
     const int filas = filaDe(dias) + 1, cab = E(s, 38);
-    const int quedan = s->cuerpo.bottom - E(s, 28) - (a.y + s->scroll) - cab - E(s, 8);
+    const int quedan = s->cuerpo.bottom - E(s, 28) - (a.y + s->scroll) - cab - E(s, 8) - E(s, 30);  // 30 de la leyenda
     const int alto = std::max(E(s, 84), std::min(E(s, 128), quedan / filas));
     RECT caja = rect(a.x, a.y, wm, cab + filas * alto + E(s, 8));
     tarjeta(p, dc, caja);
@@ -442,21 +463,45 @@ int pintarMes(Panel* p, HDC dc, Area a) {
         RECT dentro = {r.left + E(s, 2), r.top + E(s, 3), r.right - E(s, 2), r.bottom - E(s, 2)};
         if (elegido) redondeado(dc, dentro, E(s, 9), mezcla(tm.panel, tm.acento, tm.oscuro ? 0.18 : 0.11), mezcla(tm.panel, tm.acento, 0.6));
         else if (encima(s, P_DIA, (int)f.numeroDeDia())) redondeado(dc, dentro, E(s, 9), mezcla(tm.panel, tm.panelAlt, 0.7));
+        std::vector<Suelto> v = sueltos(f, false);
+        std::wstring leido = diaLargo(f) + (es ? L", hoy" : L"");
+        for (const Suelto& q : v) leido += L", " + q.t;
+        accesible::describir(accesible::CELDA, leido, elegido);
         zona(s, r, P_DIA, (int)f.numeroDeDia());
         RECT rn = rect(r.left + E(s, 7), r.top + E(s, 7), E(s, 26), E(s, 24));
         if (es) redondeado(dc, rn, E(s, 12), tm.acento);
         texto(dc, es ? s->f.negrita : s->f.peque, es ? gui::tintaSobre(tm.acento) : pasado ? tm.textoSuave : tm.texto, std::to_wstring(dia), rn, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         int min = 0;
         for (const Bloque& b : c.bloques) min += plan::mismoDia(b.dia, f) ? b.minutos : 0;
-        if (min) texto(dc, s->f.mini, tm.textoSuave, gui::aW(plan::duracion(min)), rect(r.left + E(s, 30), r.top + E(s, 7), anchoCol - E(s, 40), E(s, 24)), DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-        std::vector<Suelto> v = sueltos(f, false);
+        if (min) {
+            RECT rm = rect(r.left + E(s, 34), r.top + E(s, 7), anchoCol - E(s, 42), E(s, 24));
+            std::wstring t = gui::aW(plan::duracion(min));
+            if (anchoTexto(dc, s->f.mini, t) > rm.right - rm.left) t = std::to_wstring((min + 30) / 60) + L" h";
+            texto(dc, s->f.mini, tm.textoSuave, t, rm, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+            p->pistas.push_back({rm, gui::aW(plan::duracion(min)) + L" de estudio en el plan"});
+        }
         int y = r.top + E(s, 34), caben = std::max(0, (int)(r.bottom - E(s, 4) - y) / E(s, 21)), ver = (int)v.size() > caben ? caben - 1 : (int)v.size();
-        for (int k = 0; k < ver; ++k) dibujarSuelto(p, dc, rect(r.left + E(s, 5), y + k * E(s, 21), anchoCol - E(s, 10), E(s, 19)), v[(std::size_t)k]);
+        for (int k = 0; k < ver; ++k) dibujarSuelto(p, dc, rect(r.left + E(s, 5), y + k * E(s, 21), anchoCol - E(s, 10), E(s, 19)), v[(std::size_t)k], f);
         if ((int)v.size() > ver) texto(dc, s->f.mini, tm.textoSuave, std::to_wstring((int)v.size() - ver) + L" más", rect(r.left + E(s, 12), y + ver * E(s, 21), anchoCol, E(s, 19)), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     }
 
+    // --- Que es cada marca
+    {
+        int lx = caja.left + E(s, 8);
+        const int ly = caja.bottom + E(s, 10), lh = E(s, 18);
+        auto clave = [&](const std::wstring& t, const std::function<void(int, int)>& dibujo) {
+            dibujo(lx, ly + lh / 2);
+            const int w = anchoTexto(dc, s->f.peque, t);
+            texto(dc, s->f.peque, tm.textoSuave, t, rect(lx + E(s, 20), ly, w + 2, lh), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            lx += E(s, 20) + w + E(s, 22);
+        };
+        clave(L"Prueba pendiente", [&](int x, int cy) { redondeado(dc, rect(x, cy - E(s, 5), E(s, 14), E(s, 10)), E(s, 3), tm.acento); });
+        clave(L"Prueba con nota", [&](int x, int cy) { redondeado(dc, rect(x, cy - E(s, 5), E(s, 14), E(s, 10)), E(s, 3), mezcla(tm.panelAlt, tm.acento, 0.35)); });
+        clave(L"Tarea", [&](int x, int cy) { contorno(dc, rect(x + E(s, 3), cy - E(s, 4), E(s, 8), E(s, 8)), E(s, 2), tm.textoSuave, (float)std::max(1, E(s, 1))); });
+    }
+
     // --- El dia elegido
-    int yd = lado ? a.y : caja.bottom + hueco, xd = lado ? a.x + wm + hueco : a.x;
+    int yd = lado ? a.y : caja.bottom + E(s, 30) + hueco, xd = lado ? a.x + wm + hueco : a.x;
     struct Linea { std::wstring t, sub; COLORREF c; int accion, dato; };
     std::vector<Linea> l;
     for (std::size_t i = 0; i < c.asignaturas.size(); ++i)
@@ -498,7 +543,7 @@ int pintarMes(Panel* p, HDC dc, Area a) {
     int yb = rd.bottom - E(s, 20) - 2 * hb - E(s, 8);
     boton(s, dc, rect(x, yb, w, hb), L"Nueva prueba este día", P_PRUEBA_EN_DIA);
     boton(s, dc, rect(x, yb + hb + E(s, 8), w, hb), L"Nueva tarea este día", P_TAREA_EN_DIA);
-    return std::max(caja.bottom, rd.bottom);
+    return std::max((int)caja.bottom + E(s, 30), (int)rd.bottom);
 }
 
 // ================================================================ acciones
@@ -509,21 +554,19 @@ bool semanaAccion(Panel* p, int accion, int dato) {
     switch (accion) {
         case P_REPARTIR:
             if (dato == 1) p->semana = 0;
-            repartir(p);
-            if (dato == 1 && p->seccion == S_HOY) irA(S_SEMANA);
+            if (repartir(p) && dato == 1) irA(S_SEMANA);
             return true;
         case P_SEMANA_MOVER:
             p->semana = dato ? std::max(-104, std::min(104, p->semana + dato)) : 0;
             InvalidateRect(s->ventana, NULL, FALSE);
             return true;
         case P_VACIAR: {
-            if (!gui::preguntar(s->ventana, L"¿Quitar del plan de esta semana todo lo que queda por hacer?")) return true;
             const long primero = lunesVisto(p).numeroDeDia();
             c.bloques.erase(std::remove_if(c.bloques.begin(), c.bloques.end(), [&](const Bloque& b) {
                                 long d = b.dia.numeroDeDia() - primero;
                                 return !b.hecho && d >= 0 && d <= 6;
                             }), c.bloques.end());
-            app::guardar();
+            app::guardar(L"Semana vaciada");
             return true;
         }
         case P_BLOQUE_NUEVO: {
@@ -554,7 +597,7 @@ bool semanaAccion(Panel* p, int accion, int dato) {
         case P_BLOQUE_EDITAR: app::editarBloque(dato); return true;
         case P_BLOQUE_BORRAR:
             c.bloques.erase(std::remove_if(c.bloques.begin(), c.bloques.end(), [&](const Bloque& b) { return b.id == dato; }), c.bloques.end());
-            app::guardar();
+            app::guardar(L"Rato de estudio quitado");
             return true;
         case P_MES_MOVER:
             p->mes = dato ? p->mes + dato : 0;
@@ -647,8 +690,8 @@ bool semanaRaton(Panel* p, UINT msg, POINT pt) {
                 if (cambia) {
                     *b = nuevo;
                     b->fijo = true;  // lo que mueves tu ya no lo cambia el reparto
-                    app::guardar();
-                    if (plan::choca(app::curso(), b->dia, b->inicio, b->minutos, b->id)) avisar(L"Ojo: a esa hora ya tienes otra cosa.");
+                    if (plan::choca(app::curso(), b->dia, b->inicio, b->minutos, b->id)) app::guardar(L"Movido. Se pisa con otra cosa");
+                    else app::guardar(mayuscula(diaCorto(nuevo.dia)) + L", de " + gui::aW(plan::hora(nuevo.inicio)) + L" a " + gui::aW(plan::hora(nuevo.inicio + nuevo.minutos)));
                 }
             }
             InvalidateRect(s->ventana, NULL, FALSE);

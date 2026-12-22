@@ -2,6 +2,30 @@
 
 ## 22 de diciembre de 2026
 
+### Más fácil de usar
+
+- **Deshacer**: `Ctrl+Z` deshace lo último y `Ctrl+Y` lo repite (hasta 40 pasos). Al borrar una tarea, vaciar la semana, mover un
+  rato o poner una nota sale un aviso con el botón «Deshacer», y ya no te pregunta antes.
+- **Buscar o ir a…** (`Ctrl+F` o la caja de arriba): escribe el nombre de una asignatura, una prueba, una tarea o lo que quieras
+  hacer, y pulsa Intro. Es el mismo buscador que ya tenía el Profesor.
+- **Primeros pasos**: quien empieza ve en Hoy qué hacer y en qué orden, con un botón en cada paso. La guía ya no se abre sola:
+  está ahí mismo y en `F1`.
+- **Notas que faltan**: si no has puesto la nota de una prueba hecha, Universalis ya no calcula una cifra engañosa. Dice «Faltan 2
+  notas» y con «Ponerlas todas» las rellenas en una sola ventana.
+- Los apartados vacíos explican qué falta y tienen el botón para hacerlo. En Tareas hay frases de ejemplo que se pueden pulsar.
+- El calendario explica qué es cada marca.
+
+### Accesibilidad
+
+- **Lector de pantalla**: el Narrador, NVDA y similares leen ya todas las ventanas (principal, Profesor, Ajustes, guía y
+  formularios), con el nombre, el estado y el valor de cada cosa.
+- **Solo con el teclado**: `Tab` recorre toda la ventana, de izquierda a derecha y de arriba abajo; las flechas mueven los días del
+  calendario y los deslizadores de nota; `Esc` cierra o vuelve.
+- **Tamaño de la letra** al momento con `Ctrl` `+`, `Ctrl` `-` y `Ctrl+0`.
+- **Contraste de Windows**: si activas un tema de contraste en Windows, Universalis usa sus colores y dibuja todos los bordes.
+- Si en Windows has quitado las animaciones, aquí tampoco las hay.
+- En ventanas pequeñas los nombres y las cifras ya no salen cortados.
+
 ### Ventana nueva
 
 La ventana principal se ha rehecho entera. Mismo estilo (paneles, barra lateral, oscuro de serie), pero ordenada por lo que

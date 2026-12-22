@@ -36,6 +36,8 @@ if(WIN32)
         src/GuiPanelSemana.cpp
         src/GuiPanelNotas.cpp
         src/GuiPanelDatos.cpp
+        src/GuiPanelBuscar.cpp
+        src/GuiAccesible.cpp
         src/GuiProfesor.cpp
         src/GuiProfesorEstudio.cpp
         src/GuiProfesorHerramientas.cpp
@@ -51,7 +53,7 @@ if(WIN32)
         gestor.rc
     )
     target_include_directories(gestor_gui PRIVATE include)
-    target_link_libraries(gestor_gui PRIVATE gdiplus comctl32 comdlg32 shell32 ole32 gdi32 user32 msimg32 advapi32 winmm winhttp bcrypt ws2_32)
+    target_link_libraries(gestor_gui PRIVATE gdiplus oleacc oleaut32 comctl32 comdlg32 shell32 ole32 gdi32 user32 msimg32 advapi32 winmm winhttp bcrypt ws2_32)
 endif()
 
 foreach(destino gestor_asignaturas gestor_gui)

@@ -112,6 +112,15 @@ COLORREF colorDias(long dias) {
 
 bool objetivoCumplido(const Asignatura& a, double objetivo) { return a.notaAcumulada() >= objetivo - 1e-9; }
 
+int sinPoner(const Asignatura& a) {
+    const Fecha hoy = plan::soloDia(Fecha::hoy());
+    int n = 0;
+    for (const Examen& e : a.examenes) n += !e.calificado && hoy.diasHasta(e.fecha) < 0;
+    return n;
+}
+
+std::wstring faltanNotas(int n) { return n == 1 ? L"Falta 1 nota" : L"Faltan " + std::to_wstring(n) + L" notas"; }
+
 double crecer(Panel* p) {
     if (!p->entrada || !gui::estilo().animaciones) return 1.0;
     double t = (GetTickCount64() - p->entrada) / 420.0;
@@ -121,14 +130,20 @@ double crecer(Panel* p) {
 
 // =================================================================== piezas
 
-void anadirPista(Panel* p, const RECT& r, const std::wstring& t) { p->pistas.push_back({r, t}); }
+void anadirPista(Panel* p, const RECT& r, const std::wstring& t) {
+    p->pistas.push_back({r, t});
+    accesible::pista(r, t);
+}
 
 void tarjeta(Panel* p, HDC dc, const RECT& r) { cristal(dc, r, E(&p->ui, 14)); }
 
 int cabeceraPantalla(Panel* p, HDC dc, Area a, const std::wstring& titulo, const std::wstring& sub, int derecha) {
     Estado* s = &p->ui;
     const gui::Tema& tm = gui::tema();
-    texto(dc, s->f.titulo, tm.texto, titulo, rect(a.x, a.y, a.w - derecha, E(s, 36)), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    // Un nombre largo en una ventana estrecha, con letra algo menor antes que cortado
+    const int libre = a.w - derecha;
+    HFONT letra = anchoTexto(dc, s->f.titulo, titulo) <= libre ? s->f.titulo : anchoTexto(dc, s->f.pregunta, titulo) <= libre ? s->f.pregunta : s->f.subtitulo;
+    texto(dc, letra, tm.texto, titulo, rect(a.x, a.y, a.w - derecha, E(s, 36)), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     if (sub.empty()) return E(s, 52);
     texto(dc, s->f.texto, tm.textoSuave, sub, rect(a.x, a.y + E(s, 36), a.w - derecha, E(s, 22)),
           DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
@@ -148,7 +163,7 @@ void cifraSuelta(Panel* p, HDC dc, int x, int y, int w, const std::wstring& valo
     Estado* s = &p->ui;
     const gui::Tema& tm = gui::tema();
     texto(dc, s->f.peque, tm.textoSuave, nombre, rect(x, y, w, E(s, 20)), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-    texto(dc, s->f.titulo, tm.texto, valor, rect(x, y + E(s, 20), w, E(s, 36)), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    texto(dc, anchoTexto(dc, s->f.titulo, valor) > w ? s->f.pregunta : s->f.titulo, tm.texto, valor, rect(x, y + E(s, 20), w, E(s, 36)), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     texto(dc, s->f.mini, tm.textoSuave, sub, rect(x, y + E(s, 57), w, E(s, 18)), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 }
 
@@ -226,6 +241,7 @@ void leyendaNota(Panel* p, HDC dc, int x, int y, std::size_t asignatura) {
         {L"Conseguido " + num(r.conseguido / 10), col},
         {L"En juego " + num(r.enJuego / 10), mezcla(tm.panelAlt, col, tm.oscuro ? 0.34 : 0.30)},
         {L"Perdido " + num(r.perdido / 10), mezcla(tm.panelAlt, tm.textoSuave, tm.oscuro ? 0.22 : 0.28)}};
+    accesible::Callado callado;  // la barra ya dice estas tres cifras
     for (const auto& q : partes) {
         redondeado(dc, rect(x, y + E(s, 5), E(s, 10), E(s, 10)), E(s, 3), q.c);
         int w = anchoTexto(dc, s->f.peque, q.t);
@@ -283,6 +299,7 @@ void retrato(Panel* p, HDC dc, int cx, int cy, int radio) {
     COLORREF fondo = colorDesdeTexto(pf.color, rgb) ? RGB((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255) : tm.acento;
     if (!pf.creado()) fondo = tm.panelAlt;
     circulo(dc, cx, cy, radio, fondo);
+    accesible::Callado callado;
     std::wstring ini;  // iniciales del primer y del ultimo nombre
     std::wstring nombre = gui::aW(pf.nombre);
     bool inicio = true;
@@ -301,13 +318,22 @@ void abrirMenu(Panel* p, POINT en, int de, const std::vector<OpcionMenu>& opcion
     p->menu = opciones;
     p->menuEn = en;
     p->menuDe = de;
-    p->foco = false;
+    Estado* s = &p->ui;
+    if (s->foco && !opciones.empty()) {  // con el teclado se entra directamente en la primera opcion
+        p->vueltaAccion = s->focoAccion;
+        p->vueltaDato = s->focoDato;
+        s->focoAccion = opciones[0].accion;
+        s->focoDato = opciones[0].dato;
+        accesible::foco(s->ventana, s->focoAccion, s->focoDato);
+    }
     InvalidateRect(p->ui.ventana, NULL, FALSE);
 }
 
-void avisar(const std::wstring& t) {
+void avisar(const std::wstring& t, bool conDeshacer) {
     g_p.aviso = t;
-    g_p.avisoHasta = GetTickCount64() + 3500;
+    g_p.avisoDeshacer = conDeshacer;
+    g_p.avisoDicho = false;
+    g_p.avisoHasta = GetTickCount64() + (conDeshacer ? 9000 : 4500);  // con boton hay que dar tiempo a llegar
     InvalidateRect(g_p.ui.ventana, NULL, FALSE);
 }
 
@@ -355,7 +381,7 @@ void acabarSesion(Panel* p, bool completa) {
     }
     p->sesion = SesionViva();
     if (p->seccion == S_SESION) irA(S_HOY);
-    avisar(minutos > 0 ? gui::aW(plan::duracion(minutos)) + L" apuntados. Buen trabajo." : L"Sesión cerrada sin apuntar nada.");
+    avisar(minutos > 0 ? gui::aW(plan::duracion(minutos)) + L" apuntados. Buen trabajo." : L"Sesión cerrada sin apuntar nada.", minutos > 0);
 }
 
 }  // namespace
@@ -414,7 +440,9 @@ std::wstring porQue(const plan::Siguiente& s) {
             std::wstring(L" (") + diaCorto(e.fecha) + L") y vale el " + num(e.ponderacion, 0) + L" % de la nota. ";
         double n = a.notaNecesaria(c.ajustes.notaObjetivo);
         std::wstring obj = num(c.ajustes.notaObjetivo, c.ajustes.notaObjetivo == std::floor(c.ajustes.notaObjetivo) ? 0 : 1);
-        if (n > 10) t += L"El " + obj + L" ya no sale solo con lo que queda: cada punto cuenta.";
+        const int faltan = sinPoner(a);
+        if (faltan) t += faltanNotas(faltan) + L" por poner: hasta entonces no se sabe cuánto necesitas.";
+        else if (n > 10) t += L"El " + obj + L" ya no sale solo con lo que queda: cada punto cuenta.";
         else if (n > 0) t += L"Necesitas un " + necesita(n) + L" en lo que queda para llegar al " + obj + L".";
         else t += L"Ya tienes el " + obj + L": lo que saques, sube la nota.";
     } else {
@@ -480,6 +508,7 @@ int pintarDia(Panel* p, HDC dc, RECT r) {
             RECT cz = rect(x + w - E(s, 22), y + E(s, 9), E(s, 20), E(s, 20));
             casilla(s, dc, cz, q.hecho);
             InflateRect(&cz, E(s, 10), E(s, 10));
+            accesible::describir(accesible::CASILLA, L"Hecho: " + q.t + L", a las " + q.hora, q.hecho);
             zona(s, cz, P_BLOQUE_HECHO, q.dato);
             anadirPista(p, cz, q.hecho ? L"Marcar como pendiente" : L"Marcar como hecho");
         }
@@ -517,6 +546,7 @@ void barrasSemana(Panel* p, HDC dc, RECT r, const plan::Actividad& act) {
         redondeado(dc, rect(cx - ancho / 2, r.top + alto - std::max(E(s, 3), h), ancho, std::max(E(s, 3), h)), std::min(E(s, 4), std::max(1, h / 2)),
                    mins[i] ? tm.acento : tm.borde);
         wchar_t letra[2] = {(wchar_t)towupper(L"lmxjvsd"[i]), 0};
+        accesible::Callado callado;  // el dia entero lo dice la pista
         texto(dc, es ? s->f.negrita : s->f.mini, es ? tm.texto : tm.textoSuave, letra, rect(cx - paso / 2, r.top + alto + E(s, 4), paso, pie - E(s, 4)),
               DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         anadirPista(p, rect(cx - paso / 2, r.top, paso, r.bottom - r.top),
@@ -531,9 +561,12 @@ int campoTarea(Panel* p, HDC dc, int x, int y, int w) {
     RECT r = rect(x, y, w, E(s, 42));
     const bool activo = GetFocus() == p->campo;
     redondeado(dc, r, E(s, 10), tm.panelAlt, activo ? tm.acento : tm.borde, activo ? 2 : 1);
-    p->rectCampo = rect(x + E(s, 14), y + E(s, 11), w - E(s, 28), E(s, 22));
     int largo = GetWindowTextLengthW(p->campo);
+    const int bw = largo ? E(s, 92) : 0;
+    p->rectCampo = rect(x + E(s, 14), y + E(s, 11), w - E(s, 28) - bw, E(s, 22));
+    p->campoEn = s->zonas.size();
     if (!largo) return E(s, 42);
+    boton(s, dc, rect(x + w - bw, y + E(s, 5), bw - E(s, 5), E(s, 32)), L"Añadir", P_TAREA_ANADIR, 0, PRIMARIO);
     std::vector<wchar_t> b((std::size_t)largo + 1);
     GetWindowTextW(p->campo, b.data(), largo + 1);
     const Curso& c = app::curso();
@@ -552,8 +585,6 @@ int campoTarea(Panel* p, HDC dc, int x, int y, int w) {
     if (t.tieneFecha()) pieza(diaCorto(t.fecha), tm.acento);
     if (t.minutos) pieza(gui::aW(plan::duracion(t.minutos)), tm.acento);
     if (t.importante) pieza(L"Importante", tm.medio);
-    int resto = x + w - px;
-    if (resto > E(s, 130)) texto(dc, s->f.peque, tm.textoSuave, L"Intro para añadirla", rect(px + E(s, 4), py, resto - E(s, 4), E(s, 26)), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     return E(s, 84);
 }
 
@@ -570,13 +601,14 @@ std::wstring cuandoTarea(const Tarea& t) {
 void filaTarea(Panel* p, HDC dc, RECT r, const Tarea& t, bool conFecha) {
     Estado* s = &p->ui;
     const gui::Tema& tm = gui::tema();
-    const bool enc = s->hoverDato == t.id && (s->hoverAccion == P_TAREA || s->hoverAccion == P_TAREA_EDITAR || s->hoverAccion == P_TAREA_BORRAR);
+    auto suya = [&](int accion, int dato) { return dato == t.id && (accion == P_TAREA || accion == P_TAREA_EDITAR || accion == P_TAREA_BORRAR); };
+    const bool enc = suya(s->hoverAccion, s->hoverDato) || (s->foco && suya(s->focoAccion, s->focoDato));
     if (enc) redondeado(dc, r, E(s, 8), mezcla(tm.panel, tm.panelAlt, 0.7));
     const int cy = (r.top + r.bottom) / 2;
     RECT cz = rect(r.left + E(s, 8), cy - E(s, 10), E(s, 20), E(s, 20));
     casilla(s, dc, cz, t.hecha);
     int derecha = r.right - E(s, 10);
-    if (enc) {  // la papelera solo sale al pasar por encima
+    if (enc) {  // la papelera solo sale al pasar por encima o al llegar con el teclado
         RECT b = rect(derecha - E(s, 26), cy - E(s, 14), E(s, 28), E(s, 28));
         gui::dibujarIcono(dc, gui::ICONO_BORRAR, (b.left + b.right) / 2, cy, E(s, 16), encima(s, P_TAREA_BORRAR, t.id) ? tm.mal : tm.textoSuave);
         derecha -= E(s, 32);
@@ -609,10 +641,60 @@ void filaTarea(Panel* p, HDC dc, RECT r, const Tarea& t, bool conFecha) {
         int w = std::min(anchoTexto(dc, s->f.texto, gui::aW(t.texto)), (int)(rt.right - rt.left));
         linea(dc, (float)x, (float)cy + 1, (float)(x + w), (float)cy + 1, tm.textoSuave, 1.0f);
     }
+    const std::wstring nombre = gui::aW(t.texto);
+    accesible::describir(accesible::CASILLA, nombre, t.hecha);
     zona(s, rect(r.left, r.top, E(s, 38), r.bottom - r.top), P_TAREA, t.id);
+    accesible::describir(accesible::BOTON, L"Editar " + nombre + (t.asignatura.empty() ? L"" : L", " + gui::aW(t.asignatura)) +
+                                               (t.importante ? L", importante" : L"") + (datos.empty() ? L"" : L", " + datos));
     zona(s, rect(r.left + E(s, 38), r.top, r.right - r.left - E(s, 38), r.bottom - r.top), P_TAREA_EDITAR, t.id);
-    zona(s, rect(r.right - E(s, 40), r.top, E(s, 40), r.bottom - r.top), P_TAREA_BORRAR, t.id);
+    RECT papelera = rect(r.right - E(s, 40), r.top, E(s, 40), r.bottom - r.top);
+    accesible::describir(accesible::BOTON, L"Borrar " + nombre);
+    zona(s, papelera, P_TAREA_BORRAR, t.id);
+    if (enc) p->pistas.push_back({papelera, L"Borrar la tarea"});
 }
+
+namespace {
+
+// Con el programa vacio: que hacer, en orden, y que esta ya hecho.
+int pintarPrimerosPasos(Panel* p, HDC dc, Area a) {
+    Estado* s = &p->ui;
+    const gui::Tema& tm = gui::tema();
+    const Curso& c = app::curso();
+    const bool hayPruebas = std::any_of(c.asignaturas.begin(), c.asignaturas.end(), [](const Asignatura& q) { return !q.examenes.empty(); });
+    const struct { bool hecho, puede; const wchar_t *t, *sub, *boton; int accion, dato; } pasos[] = {
+        {c.perfil.creado(), true, L"Crea tu perfil", L"Tu nombre y tu carrera. Se guarda solo en este equipo.", L"Crear perfil", P_PERFIL_EDITAR, 0},
+        {!c.asignaturas.empty(), true, L"Añade tus asignaturas", L"Con su nombre y los días que tienes clase.", L"Nueva asignatura", P_ASIG_NUEVA, 0},
+        {hayPruebas, !c.asignaturas.empty(), L"Apunta sus pruebas", L"Exámenes, prácticas y entregas, con fecha y peso. Así se sabe qué nota necesitas.", L"Añadir prueba", P_PRUEBA_NUEVA, -1},
+        {!c.bloques.empty(), hayPruebas, L"Reparte la semana", L"Universalis te propone cuándo estudiar cada cosa.", L"Repartir", P_REPARTIR, 1}};
+    const int n = (int)(sizeof(pasos) / sizeof(pasos[0])), fila = E(s, 72);
+    a.w = std::min(a.w, E(s, 860));
+    RECT r = rect(a.x, a.y, a.w, E(s, 64) + n * fila + E(s, 10));
+    tarjeta(p, dc, r);
+    const int x = a.x + E(s, 26), w = a.w - E(s, 52);
+    tituloTarjeta(p, dc, rect(x, a.y + E(s, 20), w, E(s, 26)), L"Primeros pasos");
+    enlace(p, dc, x + w, a.y + E(s, 20), L"Ver la guía", P_GUIA);
+    int y = a.y + E(s, 64);
+    bool toca = true;  // el primero sin hacer es el que destaca
+    for (int i = 0; i < n; ++i) {
+        const auto& q = pasos[i];
+        const bool este = !q.hecho && toca && q.puede;
+        if (este) toca = false;
+        redondeado(dc, rect(x, y, w, 1), 0, tm.borde);
+        const int cy = y + fila / 2, radio = E(s, 15);
+        circulo(dc, x + radio, cy, radio, q.hecho ? mezcla(tm.panel, tm.ok, 0.22) : este ? tm.acento : tm.panelAlt);
+        if (q.hecho) icono(s, dc, I_CHECK, x + radio, cy, E(s, 15), tm.ok);
+        else texto(dc, s->f.negrita, este ? gui::tintaSobre(tm.acento) : tm.textoSuave, std::to_wstring(i + 1), rect(x, cy - radio, radio * 2, radio * 2), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        const int bw = q.hecho || !q.puede ? E(s, 70) : anchoBoton(p, dc, q.boton) + E(s, 8), tx = x + E(s, 46), tw = w - E(s, 46) - bw - E(s, 16);
+        texto(dc, s->f.negrita, q.hecho ? tm.textoSuave : tm.texto, q.t, rect(tx, cy - E(s, 22), tw, E(s, 22)), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        texto(dc, s->f.peque, tm.textoSuave, q.sub, rect(tx, cy, tw, E(s, 36)), DT_LEFT | DT_WORDBREAK | DT_END_ELLIPSIS | DT_EDITCONTROL);
+        if (q.hecho) texto(dc, s->f.negrita, tm.ok, L"Hecho", rect(x + w - bw, cy - E(s, 12), bw, E(s, 24)), DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+        else if (q.puede) boton(s, dc, rect(x + w - bw, cy - E(s, 19), bw, E(s, 38)), q.boton, q.accion, q.dato, este ? PRIMARIO : SECUNDARIO);
+        y += fila;
+    }
+    return r.bottom;
+}
+
+}  // namespace
 
 int pintarHoy(Panel* p, HDC dc, Area a) {
     Estado* s = &p->ui;
@@ -639,15 +721,8 @@ int pintarHoy(Panel* p, HDC dc, Area a) {
     else sub += L"Te quedan " + gui::aW(plan::duracion(planificado)) + L" de estudio en el plan.";
     a.y += cabeceraPantalla(p, dc, a, mayuscula(diaLargo(hoy)), sub);
 
-    if (c.asignaturas.empty()) {
-        RECT r = rect(a.x, a.y, a.w, E(s, 260));
-        tarjeta(p, dc, r);
-        RECT rv = {r.left, r.top, r.right, r.bottom - E(s, 60)};
-        vacio(p, dc, rv, L"Empieza por tus asignaturas", L"Con ellas y sus pruebas, Universalis calcula qué nota necesitas y te propone qué estudiar cada día.");
-        int w = E(s, 220);
-        boton(s, dc, rect(a.x + (a.w - w) / 2, r.bottom - E(s, 76), w, E(s, 42)), L"Nueva asignatura", P_ASIG_NUEVA, 0, PRIMARIO);
-        return r.bottom;
-    }
+    // Hasta que haya una prueba no hay nada que calcular ni que proponer
+    if (std::none_of(c.asignaturas.begin(), c.asignaturas.end(), [](const Asignatura& q) { return !q.examenes.empty(); })) return pintarPrimerosPasos(p, dc, a);
 
     // --- Qué estudiar ahora y el día
     const bool dos = a.w >= E(s, 760);
@@ -671,7 +746,8 @@ int pintarHoy(Panel* p, HDC dc, Area a) {
             vacio(p, dc, foco, L"Nada urgente", L"Añade las pruebas de tus asignaturas para saber qué conviene estudiar.");
         } else {
             const Asignatura& as = c.asignaturas[q.s.asignatura];
-            std::wstring cuando = q.s.bloque ? L"Te toca a las " + gui::aW(plan::hora(q.s.inicio)) : L"Lo que más te conviene ahora";
+            const bool pasada = q.s.bloque && q.s.inicio + 15 < ahora.hora * 60 + ahora.minuto;
+            std::wstring cuando = q.s.bloque ? (pasada ? L"Era a las " : L"Te toca a las ") + gui::aW(plan::hora(q.s.inicio)) + (pasada ? L". Aún estás a tiempo" : L"") : L"Lo que más te conviene ahora";
             texto(dc, s->f.peque, tm.textoSuave, cuando, rect(x, y, w, E(s, 22)), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
             enlace(p, dc, x + w, y - E(s, 2), L"Elegir otra", P_ELEGIR_ESTUDIO);
             y += E(s, 26);
@@ -687,8 +763,7 @@ int pintarHoy(Panel* p, HDC dc, Area a) {
                 barraNota(p, dc, rect(x, y, w, E(s, 12)), q.s.asignatura);
                 leyendaNota(p, dc, x, y + E(s, 20), q.s.asignatura);
             } else {
-                RECT ra = rect(x, y - E(s, 8), anchoTexto(dc, s->f.negrita, L"Añadir sus pruebas"), E(s, 26));
-                enlace(p, dc, ra.right, ra.top, L"Añadir sus pruebas", P_ASIG_VER, (int)q.s.asignatura * 100);
+                enlace(p, dc, x + anchoTexto(dc, s->f.negrita, L"Añadir sus pruebas"), y - E(s, 8), L"Añadir sus pruebas", P_PRUEBA_NUEVA, (int)q.s.asignatura);
             }
             int by = foco.bottom - E(s, 62), bx = x;
             std::wstring te = L"Empezar " + gui::aW(plan::duracion(q.minutos));
@@ -779,29 +854,40 @@ int pintarHoy(Panel* p, HDC dc, Area a) {
         texto(dc, s->f.mini, tm.textoSuave, q.dias == 1 ? L"día" : L"días", rect(xp, yp + E(s, 27), E(s, 40), E(s, 16)), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         redondeado(dc, rect(xp + E(s, 48), yp + E(s, 7), E(s, 3), E(s, 34)), E(s, 1), colorDe(q.asignatura));
         double nec = as.notaNecesaria(c.ajustes.notaObjetivo);
-        std::wstring der = nec > 10 ? L"No llega al " + num(c.ajustes.notaObjetivo, 0) : nec > 0 ? L"Necesitas " + necesita(nec) : L"Objetivo cumplido";
+        const int faltan = sinPoner(as);  // sin esas notas, lo que «necesitas» seria mentira
+        if (faltan) nec = 0;
+        std::wstring der = faltan ? faltanNotas(faltan) : nec > 10 ? L"No llega al " + num(c.ajustes.notaObjetivo, 0) : nec > 0 ? L"Necesitas " + necesita(nec) : L"Objetivo cumplido";
         int dw = anchoTexto(dc, s->f.peque, der);
         texto(dc, s->f.peque, nec > 10 ? tm.mal : nec > 7 ? tm.medio : tm.textoSuave, der, rect(xp + wp - dw, yp, dw + 2, E(s, 48)), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         texto(dc, s->f.negrita, tm.texto, gui::aW(e.nombre) + L" de " + gui::aW(as.codigo), rect(xp + E(s, 62), yp + E(s, 4), wp - E(s, 72) - dw, E(s, 21)),
               DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
         texto(dc, s->f.peque, tm.textoSuave, mayuscula(diaCorto(e.fecha)) + L"  ·  vale el " + num(e.ponderacion, 0) + L" %",
               rect(xp + E(s, 62), yp + E(s, 24), wp - E(s, 72) - dw, E(s, 18)), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        accesible::describir(accesible::BOTON, gui::aW(e.nombre) + L" de " + gui::aW(as.nombre) + L", " + cuentaAtras(q.dias) + L", vale el " + num(e.ponderacion, 0) + L" %. " + der);
         zona(s, fila, P_ASIG_VER, (int)q.asignatura * 100 + i);
         yp += E(s, 50);
     }
     if (!sinNota.empty()) {
         RECT b = rect(xp, rp.bottom - E(s, 60), wp, E(s, 44));
         std::wstring t = sinNota.size() == 1 ? L"1 prueba hecha espera su nota" : std::to_wstring(sinNota.size()) + L" pruebas hechas esperan su nota";
-        bool h = encima(s, P_SECCION, S_NOTAS + 1000);
+        bool h = encima(s, P_NOTAS_TODAS, 0);
         redondeado(dc, b, E(s, 10), mezcla(tm.panel, tm.medio, h ? 0.20 : 0.12), mezcla(tm.panel, tm.medio, 0.4));
         texto(dc, s->f.negrita, tm.texto, t, rect(b.left + E(s, 14), b.top, wp - E(s, 110), E(s, 44)), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
         texto(dc, s->f.negrita, tm.texto, L"Ponerlas", rect(b.right - E(s, 90), b.top, E(s, 76), E(s, 44)), DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
-        zona(s, b, P_SECCION, S_NOTAS + 1000);
+        zona(s, b, P_NOTAS_TODAS, 0);
     }
     return std::max(rt.bottom, rp.bottom);
 }
 
 // ================================================================ tareas
+
+namespace {
+std::vector<std::wstring> ejemplosTarea() {
+    const Curso& c = app::curso();
+    const std::wstring de = c.asignaturas.empty() ? L"" : L" de " + gui::aW(c.asignaturas[0].codigo);
+    return {L"Repasar el tema 1" + de + L" mañana 1h", L"Entregar la práctica" + de + L" el viernes !"};
+}
+}  // namespace
 
 int pintarTareas(Panel* p, HDC dc, Area a) {
     Estado* s = &p->ui;
@@ -831,10 +917,23 @@ int pintarTareas(Panel* p, HDC dc, Area a) {
         grupos[g].push_back(&t);
     }
     if (c.tareas.empty()) {
-        RECT r = rect(a.x, a.y, a.w, E(s, 220));
+        // Ejemplos que se pulsan: escriben la frase en el campo. En fila si caben; si no, uno debajo de otro.
+        const std::vector<std::wstring> ej = ejemplosTarea();
+        auto anchoChip = [&](const std::wstring& e) { return anchoTexto(dc, s->f.negrita, e) + E(s, 28); };
+        int total = -E(s, 8);
+        for (const std::wstring& e : ej) total += anchoChip(e) + E(s, 8);
+        const bool fila = total <= a.w - E(s, 40);
+        const int pie = fila ? E(s, 70) : E(s, 28) + (int)ej.size() * E(s, 42);
+        RECT r = rect(a.x, a.y, a.w, E(s, 180) + pie);
         tarjeta(p, dc, r);
-        vacio(p, dc, r, L"Escríbelas como te salgan",
-              L"«Entregar práctica de SOA el 14/1 2h !» crea la tarea con su asignatura, la fecha, dos horas de trabajo y como importante. Si pones cuánto lleva, entra en el plan de la semana.");
+        vacio(p, dc, {r.left, r.top, r.right, r.bottom - pie}, L"Escríbelas como te salgan",
+              L"Pon la asignatura, el día y lo que te llevará en la misma línea: se reconocen solos. Con «!» queda como importante, y si dices cuánto dura entra en el plan de la semana.");
+        int bx = a.x + (a.w - total) / 2, by = r.bottom - pie + E(s, 8);
+        for (std::size_t i = 0; i < ej.size(); ++i) {
+            if (!fila) bx = a.x + (a.w - anchoChip(ej[i])) / 2;
+            bx += chip(s, dc, bx, by, ej[i], false, P_EJEMPLO, (int)i) + E(s, 8);
+            if (!fila) by += E(s, 42);
+        }
         return r.bottom;
     }
     const int fila = E(s, 42);
@@ -957,6 +1056,7 @@ void filaLado(Panel* p, HDC dc, RECT r, const std::wstring& nombre, bool activa,
     }
     texto(dc, activa ? s->f.negrita : s->f.texto, activa || h ? tm.texto : mezcla(tm.texto, tm.textoSuave, 0.35), nombre,
           rect(r.left + E(s, 42), r.top, derecha - r.left - E(s, 42), r.bottom - r.top), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    accesible::describir(accion == P_SECCION ? accesible::SECCION : accesible::BOTON, nombre + (cuenta > 0 ? L", " + std::to_wstring(cuenta) + L" pendientes" : L""), activa);
     zona(s, r, accion, dato);
 }
 
@@ -975,10 +1075,11 @@ void pintarLado(Panel* p, HDC dc, RECT lado) {
     if (enPerfil || hp) redondeado(dc, rp, E(s, 10), enPerfil ? mezcla(tm.panel, tm.acento, tm.oscuro ? 0.22 : 0.14) : tm.panelAlt);
     retrato(p, dc, x + E(s, 28), (rp.top + rp.bottom) / 2, E(s, 19));
     std::wstring nombre = c.perfil.creado() ? gui::aW(c.perfil.nombre) : L"Crea tu perfil";
-    std::wstring sub = c.perfil.creado() ? gui::aW(!c.perfil.curso.empty() ? c.perfil.curso : c.perfil.carrera) : L"Nombre, foto y horario";
+    std::wstring sub = c.perfil.creado() ? gui::aW(!c.perfil.curso.empty() ? c.perfil.curso : c.perfil.carrera) : L"Nombre y horario";
     if (sub.empty()) sub = L"Ver mi perfil";
     texto(dc, s->f.negrita, tm.texto, nombre, rect(x + E(s, 58), rp.top + E(s, 9), w - E(s, 66), E(s, 21)), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     texto(dc, s->f.peque, tm.textoSuave, sub, rect(x + E(s, 58), rp.top + E(s, 29), w - E(s, 66), E(s, 19)), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    accesible::describir(accesible::SECCION, L"Perfil: " + nombre, enPerfil);
     zona(s, rp, P_SECCION, S_PERFIL);
 
     // --- Secciones. La altura de fila cede si la ventana es baja
@@ -1016,11 +1117,17 @@ void pintarBarraTitulo(Panel* p, HDC dc, RECT b) {
     const int h = b.bottom - b.top, x = b.left + E(s, 16);
     RECT u = rect(x, (h - E(s, 26)) / 2, E(s, 26), E(s, 26));
     redondeado(dc, u, E(s, 7), tm.acento);
-    texto(dc, s->f.negrita, gui::tintaSobre(tm.acento), L"U", u, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    {
+        accesible::Callado callado;
+        texto(dc, s->f.negrita, gui::tintaSobre(tm.acento), L"U", u, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    }
     texto(dc, s->f.negrita, tinta, L"Universalis", rect(x + E(s, 36), 0, E(s, 150), h), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-    int cx = b.left + anchoLado(s) + E(s, 36), limite = b.right - 3 * E(s, 46) - E(s, 60);
-    texto(dc, s->f.peque, mezcla(tinta, fondo, 0.35), gui::aW(app::curso().titulo), rect(cx, 0, std::max(0, limite - cx - (p->sesion.activa ? E(s, 220) : 0)), h),
-          DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    int cx = b.left + anchoLado(s) + E(s, 22), limite = b.right - 3 * E(s, 46) - E(s, 60);
+    cx += pintarCajaComandos(s, dc, cx, limite - (p->sesion.activa ? E(s, 220) : 0), h) + E(s, 20);
+    // El nombre del curso, si cabe entero: a medias no dice nada
+    const std::wstring curso = gui::aW(app::curso().titulo);
+    const int libre = limite - cx - (p->sesion.activa ? E(s, 220) : 0);
+    if (anchoTexto(dc, s->f.peque, curso) <= libre) texto(dc, s->f.peque, mezcla(tinta, fondo, 0.35), curso, rect(cx, 0, libre, h), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
     // Botones de ventana
     const int bw = E(s, 46);
@@ -1080,12 +1187,12 @@ void pintarMenu(Panel* p, HDC dc, RECT cliente) {
     for (std::size_t i = 0; i < p->menu.size(); ++i) {
         const OpcionMenu& o = p->menu[i];
         RECT f = rect(x + E(s, 6), y + E(s, 6) + (int)i * fila, w - E(s, 12), fila);
-        bool enc = encima(s, o.accion, o.dato) || (p->foco && p->focoAccion == o.accion && p->focoDato == o.dato);
+        bool enc = encima(s, o.accion, o.dato);
         if (enc) redondeado(dc, f, E(s, 8), o.peligro ? mezcla(tm.panel, tm.mal, 0.22) : mezcla(tm.panelAlt, tm.acento, 0.20));
         texto(dc, s->f.texto, o.peligro ? tm.mal : tm.texto, o.t, rect(f.left + E(s, 12), f.top, f.right - f.left - E(s, 16), fila), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        accesible::describir(accesible::MENU);
         zona(s, f, o.accion, o.dato);
     }
-    p->todas = s->zonas;
     p->pista = -1;
 }
 
@@ -1094,6 +1201,7 @@ void pintarPista(Panel* p, HDC dc, RECT cliente) {
     Estado* s = &p->ui;
     const gui::Tema& tm = gui::tema();
     const std::wstring& t = p->pistas[(std::size_t)p->pista].t;
+    accesible::Callado callado;
     int tw = std::min(anchoTexto(dc, s->f.peque, t), E(s, 360)), th = altoTexto(dc, s->f.peque, t, tw + 2);
     int w = tw + E(s, 22), h = th + E(s, 14);
     int x = std::min((int)p->raton.x + E(s, 14), (int)cliente.right - w - E(s, 6)), y = p->raton.y - h - E(s, 8);
@@ -1103,26 +1211,36 @@ void pintarPista(Panel* p, HDC dc, RECT cliente) {
     texto(dc, s->f.peque, tm.oscuro ? tm.texto : RGB(242, 244, 248), t, rect(x + E(s, 11), y + E(s, 7), tw + 2, th));
 }
 
-// El aviso sale en la barra de titulo, en el sitio del nombre del curso: asi nunca tapa lo que haces.
+// El aviso sale en la barra de titulo, junto al buscador: asi nunca tapa lo que haces.
 void pintarAviso(Panel* p, HDC dc, RECT b) {
     if (p->aviso.empty() || GetTickCount64() > p->avisoHasta) return;
     Estado* s = &p->ui;
     const gui::Tema& tm = gui::tema();
     const COLORREF barraT = gui::colorBarraSuperior();
-    const int x = b.left + anchoLado(s) + E(s, 22), limite = b.right - 3 * E(s, 46) - E(s, p->sesion.activa && p->seccion != S_SESION ? 230 : 60);
-    const int w = std::min(anchoTexto(dc, s->f.negrita, p->aviso) + E(s, 48), limite - x), h = E(s, 34), y = (b.bottom - b.top - h) / 2;
+    const int limite = b.right - 3 * E(s, 46) - E(s, p->sesion.activa && p->seccion != S_SESION ? 230 : 60);
+    int x = b.left + anchoLado(s) + E(s, 22);
+    if (limite - x > E(s, 320 + 14 + 340)) x += E(s, 320 + 14);  // al lado del buscador; si no cabe, encima
+    const int bw = p->avisoDeshacer ? anchoTexto(dc, s->f.negrita, L"Deshacer") + E(s, 28) : 0;
+    const int w = std::min(anchoTexto(dc, s->f.negrita, p->aviso) + E(s, 48) + bw, limite - x), h = E(s, 34), y = (b.bottom - b.top - h) / 2;
     if (w < E(s, 60)) return;
     HBRUSH br = CreateSolidBrush(barraT);
     RECT hueco = {x, b.top, limite, b.bottom};
     FillRect(dc, &hueco, br);
     DeleteObject(br);
     redondeado(dc, rect(x, y, w, h), h / 2, tm.acento);
-    texto(dc, s->f.negrita, gui::tintaSobre(tm.acento), p->aviso, rect(x + E(s, 16), y, w - E(s, 28), h), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    const COLORREF tinta = gui::tintaSobre(tm.acento);
+    texto(dc, s->f.negrita, tinta, p->aviso, rect(x + E(s, 16), y, w - E(s, 28) - bw, h), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    if (!bw) return;
+    RECT d = rect(x + w - bw - E(s, 4), y + E(s, 4), bw, h - E(s, 8));
+    redondeado(dc, d, (h - E(s, 8)) / 2, mezcla(tm.acento, tinta, encima(s, P_DESHACER) ? 0.34 : 0.18));
+    texto(dc, s->f.negrita, tinta, L"Deshacer", d, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    zona(s, d, P_DESHACER);
+    p->pistas.push_back({d, L"También con Ctrl+Z"});
 }
 
 void colocarCampo(Panel* p) {
     RECT r = p->rectCampo, visible;
-    bool ver = r.right > r.left && p->menu.empty() && IntersectRect(&visible, &r, &p->ui.cuerpo) && EqualRect(&visible, &r);
+    bool ver = r.right > r.left && p->menu.empty() && !p->ui.comandos && IntersectRect(&visible, &r, &p->ui.cuerpo) && EqualRect(&visible, &r);
     if (ver) {
         RECT actual;
         GetWindowRect(p->campo, &actual);
@@ -1140,7 +1258,9 @@ void pintar(Panel* p, HDC dc) {
     const gui::Tema& tm = gui::tema();
     RECT cliente;
     GetClientRect(s->ventana, &cliente);
-    s->zonas.clear();
+    accesible::empezar(s->ventana);
+    empezarZonas(s);
+    p->campoEn = 0;
     p->pistas.clear();
     p->bloques.clear();
     p->deslizadores.clear();
@@ -1169,7 +1289,9 @@ void pintar(Panel* p, HDC dc) {
         case S_SESION: fin = pintarSesion(p, dc, a); break;
     }
     s->altoContenido = fin + s->scroll - s->cuerpo.top + E(s, 28);
-    p->todas = s->zonas;
+    s->zonasTodas = s->zonas;
+    for (Zona& z : s->zonasTodas)  // del calendario, Tab llega al dia elegido y las flechas lo mueven; la rejilla va con el raton
+        if (z.accion == P_REJILLA || (z.accion == P_DIA && z.dato != (int)p->dia.numeroDeDia())) z.accion = A_NADA;
     for (Zona& z : s->zonas) {
         RECT v;
         if (!IntersectRect(&v, &z.r, &s->cuerpo)) z.accion = A_NADA;
@@ -1196,20 +1318,27 @@ void pintar(Panel* p, HDC dc) {
     std::size_t delContenido = s->zonas.size();
     pintarLado(p, dc, lado);
     pintarBarraTitulo(p, dc, barraT);
-    p->todas.insert(p->todas.end(), s->zonas.begin() + (std::ptrdiff_t)delContenido, s->zonas.end());
     pintarAviso(p, dc, barraT);
-    pintarMenu(p, dc, cliente);
-    if (p->foco && p->menu.empty()) {  // aro del teclado
-        for (const Zona& z : s->zonas)
-            if (z.accion == p->focoAccion && z.dato == p->focoDato) {
-                RECT r = z.r;
-                InflateRect(&r, -1, -1);
-                contorno(dc, r, E(s, 9), mezcla(tm.acento, tm.texto, 0.35), (float)std::max(2, E(s, 2)));
-                break;
-            }
+    s->zonasTodas.insert(s->zonasTodas.end(), s->zonas.begin() + (std::ptrdiff_t)delContenido, s->zonas.end());
+    s->delContenido = delContenido;
+    if (p->rectCampo.right > p->rectCampo.left) {
+        s->zonasTodas.insert(s->zonasTodas.begin() + (std::ptrdiff_t)p->campoEn, Zona{p->rectCampo, A_CAMPO, ID_CAMPO});
+        ++s->delContenido;
     }
+    pintarMenu(p, dc, cliente);
+    pintarComandos(s, dc, cliente);
+    if (hayCapaEncima(s)) {
+        s->zonasTodas = s->zonas;
+        s->delContenido = 0;
+    }
+    pintarFoco(s, dc);
     pintarPista(p, dc, cliente);
     colocarCampo(p);
+    accesible::acabar(s->ventana);
+    if (!p->aviso.empty() && !p->avisoDicho) {
+        p->avisoDicho = true;
+        accesible::decir(s->ventana, p->aviso + (p->avisoDeshacer ? L". Ctrl+Z para deshacer." : L""));
+    }
 }
 
 // ================================================================ acciones
@@ -1224,7 +1353,8 @@ void anadirTarea(Panel* p) {
     t.id = c.nuevoId();
     c.tareas.push_back(t);
     SetWindowTextW(p->campo, L"");
-    app::guardar();
+    const std::wstring cuando = cuandoTarea(t);
+    app::guardar(L"Tarea añadida" + (cuando.empty() ? L"" : L" para " + cuando));
     InvalidateRect(p->ui.ventana, NULL, FALSE);
 }
 
@@ -1240,14 +1370,45 @@ Bloque* bloquePorId(int id) {
     return NULL;
 }
 
+// Al cerrar un menu, el teclado vuelve al boton que lo abrio.
+void cerrarMenu(Panel* p) {
+    Estado* s = &p->ui;
+    p->menu.clear();
+    if (s->foco && p->vueltaAccion) {
+        s->focoAccion = p->vueltaAccion;
+        s->focoDato = p->vueltaDato;
+        accesible::foco(s->ventana, s->focoAccion, s->focoDato);
+    }
+    p->vueltaAccion = 0;
+    InvalidateRect(s->ventana, NULL, FALSE);
+}
+
+}  // namespace
+
 void ejecutar(Panel* p, int accion, int dato) {
     Estado* s = &p->ui;
     Curso& c = app::curso();
-    if (!p->menu.empty() && accion != P_CERRAR_MENU) p->menu.clear();
+    if (!p->menu.empty() && accion != P_CERRAR_MENU) cerrarMenu(p);
+    if (comandosAccion(s, accion, dato)) return;
     InvalidateRect(s->ventana, NULL, FALSE);
     switch (accion) {
         case A_NADA: return;
-        case P_CERRAR_MENU: p->menu.clear(); return;
+        case P_CERRAR_MENU: cerrarMenu(p); return;
+        case P_DESHACER: app::deshacer(); return;
+        case P_REHACER: app::rehacer(); return;
+        case P_TEXTO_MAS: app::tamanoTexto(1); return;
+        case P_TEXTO_MENOS: app::tamanoTexto(-1); return;
+        case P_TEXTO_NORMAL: app::tamanoTexto(0); return;
+        case P_NOTAS_TODAS: app::ponerNotas(dato - 1); return;
+        case P_EJEMPLO: {
+            const std::vector<std::wstring> ej = ejemplosTarea();
+            if (dato < 0 || dato >= (int)ej.size()) return;
+            SetWindowTextW(p->campo, ej[(std::size_t)dato].c_str());
+            SendMessageW(p->campo, EM_SETSEL, ej[(std::size_t)dato].size(), ej[(std::size_t)dato].size());
+            quitarFoco(s);
+            SetFocus(p->campo);
+            return;
+        }
         case A_CERRAR: PostMessageW(s->ventana, WM_CLOSE, 0, 0); return;
         case A_MINIMIZAR: ShowWindow(s->ventana, SW_MINIMIZE); return;
         case A_MAXIMIZAR: ShowWindow(s->ventana, IsZoomed(s->ventana) ? SW_RESTORE : SW_MAXIMIZE); return;
@@ -1323,7 +1484,7 @@ void ejecutar(Panel* p, int accion, int dato) {
         case P_BLOQUE_HECHO:
             if (Bloque* b = bloquePorId(dato)) {
                 b->hecho = !b->hecho;
-                app::guardar();
+                app::guardar(b->hecho ? L"Rato de estudio hecho" : L"");
             }
             return;
 
@@ -1331,22 +1492,21 @@ void ejecutar(Panel* p, int accion, int dato) {
             if (Tarea* t = tareaPorId(dato)) {
                 t->hecha = !t->hecha;
                 t->hechaEl = t->hecha ? Fecha::hoy() : Fecha();
-                app::guardar();
+                app::guardar(t->hecha ? L"Tarea hecha" : L"Tarea pendiente otra vez");
             }
             return;
         case P_TAREA_EDITAR: app::editarTarea(dato); return;
         case P_TAREA_BORRAR: {
-            Tarea* t = tareaPorId(dato);
-            if (!t || !app::confirmar(L"¿Borrar la tarea «" + gui::aW(t->texto) + L"»?")) return;
+            Tarea* t = tareaPorId(dato);  // sin preguntar: se puede deshacer
+            if (!t) return;
             c.tareas.erase(c.tareas.begin() + (t - &c.tareas[0]));
-            app::guardar();
+            app::guardar(L"Tarea borrada");
             return;
         }
         case P_TAREA_ANADIR: anadirTarea(p); return;
         case P_TAREAS_LIMPIAR:
-            if (!app::confirmar(L"¿Borrar todas las tareas hechas?")) return;
             c.tareas.erase(std::remove_if(c.tareas.begin(), c.tareas.end(), [](const Tarea& t) { return t.hecha; }), c.tareas.end());
-            app::guardar();
+            app::guardar(L"Tareas hechas borradas");
             return;
         default: break;
     }
@@ -1356,51 +1516,47 @@ void ejecutar(Panel* p, int accion, int dato) {
 
 // ================================================================= teclado
 
+namespace {
+
 void moverFoco(Panel* p, int paso) {
-    std::vector<Zona> z;
-    for (const Zona& q : p->todas)
-        if (q.accion != A_NADA && q.accion != P_CERRAR_MENU && q.accion != P_REJILLA && q.accion != P_DIA) z.push_back(q);
-    if (z.empty()) return;
-    int i = -1;
-    for (std::size_t k = 0; k < z.size(); ++k)
-        if (z[k].accion == p->focoAccion && z[k].dato == p->focoDato) { i = (int)k; break; }
-    if (i < 0) i = paso > 0 ? -1 : 0;
-    i = ((i + paso) % (int)z.size() + (int)z.size()) % (int)z.size();
-    p->foco = true;
-    p->focoAccion = z[(std::size_t)i].accion;
-    p->focoDato = z[(std::size_t)i].dato;
-    // Si queda fuera de la vista, se desplaza hasta ella
-    const RECT& r = z[(std::size_t)i].r;
     Estado* s = &p->ui;
-    if (p->menu.empty() && r.left >= s->cuerpo.left && r.right > s->cuerpo.left) {
-        const int margen = E(s, 24);
-        if (r.top < s->cuerpo.top + margen && r.top >= -100000 && r.bottom > altoBarra(s) - s->altoContenido) s->scroll = std::max(0, s->scroll - (int)(s->cuerpo.top + margen - r.top));
-        else if (r.bottom > s->cuerpo.bottom - margen) s->scroll += r.bottom - (s->cuerpo.bottom - margen);
-    }
-    InvalidateRect(s->ventana, NULL, FALSE);
+    moverFocoZonas(s, paso, [s](int d) { s->scroll = std::max(0, std::min(std::max(0, s->altoContenido - s->altoVisible), s->scroll + d)); });
+}
+
+// Las flechas en el calendario: el dia elegido y el foco van juntos.
+void moverDia(Panel* p, int dias) {
+    Estado* s = &p->ui;
+    semanaAccion(p, P_DIA, (int)p->dia.numeroDeDia() + dias);
+    s->foco = true;
+    s->focoAccion = P_DIA;
+    s->focoDato = (int)p->dia.numeroDeDia();
+    accesible::foco(s->ventana, P_DIA, s->focoDato);
 }
 
 void tecla(Panel* p, WPARAM wp) {
     Estado* s = &p->ui;
     const int maximo = std::max(0, s->altoContenido - s->altoVisible);
+    if (s->comandos) {
+        comandosTecla(s, wp);
+        return;
+    }
     switch (wp) {
         case VK_TAB: moverFoco(p, GetKeyState(VK_SHIFT) & 0x8000 ? -1 : 1); return;
         case VK_RETURN:
         case VK_SPACE:
-            if (p->foco) {
-                for (const Zona& z : s->zonas)
-                    if (z.accion == p->focoAccion && z.dato == p->focoDato) {
-                        p->raton = {(z.r.left + z.r.right) / 2, z.r.bottom};
-                        ejecutar(p, z.accion, z.dato);
-                        return;
-                    }
+            if (s->foco) {
+                Zona z;
+                if (!zonaEnfocada(s, z)) return;
+                p->raton = {(z.r.left + z.r.right) / 2, z.r.bottom};
+                ejecutar(p, z.accion, z.dato);
+                return;
             } else if (wp == VK_SPACE && p->sesion.activa) {
                 ejecutar(p, P_PAUSA, 0);
             }
             return;
         case VK_ESCAPE:
-            if (!p->menu.empty()) p->menu.clear();
-            else if (p->foco) p->foco = false;
+            if (!p->menu.empty()) cerrarMenu(p);
+            else if (s->foco) quitarFoco(s);
             else if (p->seccion == S_ASIGNATURAS && p->asignatura >= 0) irA(S_ASIGNATURAS);
             else if (p->seccion == S_SESION) irA(S_HOY);
             break;
@@ -1411,7 +1567,7 @@ void tecla(Panel* p, WPARAM wp) {
                 return;
             }
             if (p->seccion == S_CALENDARIO) {
-                semanaAccion(p, P_DIA, (int)p->dia.numeroDeDia() + (wp == VK_DOWN ? 7 : -7));
+                moverDia(p, wp == VK_DOWN ? 7 : -7);
                 break;
             }
             s->scroll = std::max(0, std::min(maximo, s->scroll + (wp == VK_DOWN ? 1 : -1) * E(s, 60)));
@@ -1423,8 +1579,12 @@ void tecla(Panel* p, WPARAM wp) {
         case VK_LEFT:
         case VK_RIGHT: {
             int d = wp == VK_RIGHT ? 1 : -1;
+            if (s->foco && s->focoAccion == P_SIMULAR) {  // el deslizador de la nota
+                notasAccion(p, P_SIMULAR_PASO, s->focoDato * 2 + (d > 0 ? 1 : 0));
+                break;
+            }
             if (p->seccion == S_SEMANA) semanaAccion(p, P_SEMANA_MOVER, d);
-            else if (p->seccion == S_CALENDARIO) semanaAccion(p, P_DIA, (int)p->dia.numeroDeDia() + d);
+            else if (p->seccion == S_CALENDARIO) moverDia(p, d);
             break;
         }
         default: return;
@@ -1441,7 +1601,6 @@ LRESULT CALLBACK procCampo(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWO
             return 0;
         }
         if (wp == VK_TAB) {
-            SetFocus(g_p.ui.ventana);
             moverFoco(&g_p, GetKeyState(VK_SHIFT) & 0x8000 ? -1 : 1);
             return 0;
         }
@@ -1505,6 +1664,12 @@ void refrescar(bool releer) {
     if (g_p.ui.ventana) InvalidateRect(g_p.ui.ventana, NULL, FALSE);
 }
 
+static const wchar_t* nombreSeccion(Seccion sec) {
+    for (const ItemLado& it : ITEMS)
+        if (it.s == sec) return it.nombre;
+    return sec == S_PERFIL ? L"Perfil" : sec == S_TEMAS ? L"Temas" : L"Estudiando";
+}
+
 void irA(Seccion sec, int asignatura) {
     Panel* p = &g_p;
     if (sec == S_SESION && !p->sesion.activa) sec = S_HOY;
@@ -1514,7 +1679,12 @@ void irA(Seccion sec, int asignatura) {
         p->simuladas.clear();
         p->entrada = GetTickCount64();
         if (gui::estilo().animaciones) SetTimer(p->ui.ventana, TIMER_ENTRADA, 15, NULL);
-        p->foco = false;
+        // Con el teclado en la barra lateral se sigue ahi, para poder pasar a la siguiente
+        if (!(p->ui.foco && p->ui.focoAccion == P_SECCION && p->ui.focoDato == sec)) {
+            quitarFoco(&p->ui);
+            accesible::decir(p->ui.ventana, nombreSeccion(sec));
+        }
+        SetWindowTextW(p->ui.ventana, (std::wstring(nombreSeccion(sec)) + L" - Universalis").c_str());
     }
     p->seccion = sec;
     p->asignatura = sec == S_ASIGNATURAS ? asignatura : -1;
@@ -1537,9 +1707,32 @@ void aparienciaCambiada() {
 LRESULT CALLBACK procPrincipal(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     Panel* p = &g_p;
     Estado* s = &p->ui;
+    LRESULT accesibleR = 0;
+    if (accesible::mensaje(w, msg, wp, lp, accesibleR)) return accesibleR;
     switch (msg) {
+        case accesible::WM_PULSAR: {
+            RECT r;  // los menus se abren junto a lo pulsado
+            GetClientRect(w, &r);
+            p->raton = {r.right / 2, r.bottom / 3};
+            for (const Zona& z : s->zonas)
+                if (z.accion == (int)wp && z.dato == (int)lp) p->raton = {(z.r.left + z.r.right) / 2, z.r.bottom};
+            ejecutar(p, (int)wp, (int)lp);
+            return 0;
+        }
+        case accesible::WM_ENFOCAR:
+            s->foco = wp != 0;
+            s->focoAccion = (int)wp;
+            s->focoDato = (int)lp;
+            SetFocus(w);
+            accesible::foco(w, (int)wp, (int)lp);
+            InvalidateRect(w, NULL, FALSE);
+            return 0;
         case WM_NCCREATE:
             s->ventana = w;
+            s->listaComandos = comandosPanel;
+            s->comandosAtajo = L"Ctrl+F";
+            s->comandosEjemplo = L"Escribe una asignatura, una prueba, una acción…";
+            s->comandosMas = L"Escribe para ver también tus pruebas y tareas";
             crearFuentes(s);
             break;
         case WM_CREATE:
@@ -1547,6 +1740,7 @@ LRESULT CALLBACK procPrincipal(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             SendMessageW(p->campo, WM_SETFONT, (WPARAM)s->f.texto, TRUE);
             SendMessageW(p->campo, EM_SETLIMITTEXT, 240, 0);
             SetWindowSubclass(p->campo, procCampo, 1, 0);
+            accesible::nombrar(p->campo, L"Nueva tarea. Por ejemplo: memoria de CU el viernes 2h");
             p->dia = plan::soloDia(Fecha::hoy());
             p->hoy = p->dia.numeroDeDia();
             p->resumen = leerResumen();
@@ -1595,14 +1789,14 @@ LRESULT CALLBACK procPrincipal(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
                 InvalidateRect(w, NULL, FALSE);
                 return 0;
             }
-            if (semanaRaton(p, msg, pt) || notasRaton(p, msg, pt)) return 0;
+            if (!s->comandos && (semanaRaton(p, msg, pt) || notasRaton(p, msg, pt))) return 0;
             const Zona* z = zonaEn(s, pt);
             int accion = z ? z->accion : A_NADA, dato = z ? z->dato : -1, pista = -1;
-            if (p->menu.empty())
+            if (p->menu.empty() && !s->comandos)
                 for (std::size_t i = 0; i < p->pistas.size(); ++i)
                     if (PtInRect(&p->pistas[i].r, pt)) pista = (int)i;
             int enBarra = PtInRect(&s->barraCarril, pt) ? 1 : 0;
-            if (seMueve) p->foco = p->foco && !p->menu.empty() ? false : p->foco;
+            if (seMueve && !p->menu.empty()) quitarFoco(s);
             if (accion != s->hoverAccion || dato != s->hoverDato || pista != p->pista || enBarra != s->barraEncima || (pista >= 0 && seMueve)) {
                 s->hoverAccion = accion;
                 s->hoverDato = dato;
@@ -1630,9 +1824,9 @@ LRESULT CALLBACK procPrincipal(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
                 POINT pt;
                 GetCursorPos(&pt);
                 ScreenToClient(w, &pt);
-                if (semanaRaton(p, WM_SETCURSOR, pt)) return TRUE;
+                if (!s->comandos && semanaRaton(p, WM_SETCURSOR, pt)) return TRUE;
                 const int a = s->hoverAccion;
-                bool mano = a != A_NADA && a != A_CERRAR && a != A_MINIMIZAR && a != A_MAXIMIZAR && a != P_CERRAR_MENU && a != P_REJILLA;
+                bool mano = a != A_NADA && a != A_CERRAR && a != A_MINIMIZAR && a != A_MAXIMIZAR && a != P_CERRAR_MENU && a != P_REJILLA && a != A_BLOQUEO && a != A_CERRAR_COMANDOS;
                 SetCursor(LoadCursorW(NULL, mano ? IDC_HAND : IDC_ARROW));
                 return TRUE;
             }
@@ -1641,8 +1835,8 @@ LRESULT CALLBACK procPrincipal(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             POINT pt = {(short)LOWORD(lp), (short)HIWORD(lp)};
             p->raton = pt;
             SetFocus(w);
-            p->foco = false;
-            if (p->menu.empty()) {
+            quitarFoco(s);
+            if (p->menu.empty() && !s->comandos) {
                 if (PtInRect(&s->barraPulgar, pt) || PtInRect(&s->barraCarril, pt)) {
                     s->barraArrastre = 1;
                     s->barraAgarre = PtInRect(&s->barraPulgar, pt) ? pt.y - s->barraPulgar.top : (s->barraPulgar.bottom - s->barraPulgar.top) / 2;
@@ -1663,7 +1857,7 @@ LRESULT CALLBACK procPrincipal(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
                 InvalidateRect(w, NULL, FALSE);
                 return 0;
             }
-            if (p->menu.empty() && (semanaRaton(p, msg, pt) || notasRaton(p, msg, pt))) return 0;
+            if (p->menu.empty() && !s->comandos && (semanaRaton(p, msg, pt) || notasRaton(p, msg, pt))) return 0;
             if (const Zona* z = zonaEn(s, pt)) ejecutar(p, z->accion, z->dato);
             return 0;
         }
@@ -1673,21 +1867,37 @@ LRESULT CALLBACK procPrincipal(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             p->simulando = -1;
             return 0;
         case WM_MOUSEWHEEL: {
-            p->menu.clear();
+            if (s->comandos) return 0;
+            if (!p->menu.empty()) cerrarMenu(p);
             int maximo = std::max(0, s->altoContenido - s->altoVisible);
             s->scroll = std::max(0, std::min(maximo, s->scroll - GET_WHEEL_DELTA_WPARAM(wp) * E(s, 90) / WHEEL_DELTA));
             InvalidateRect(w, NULL, FALSE);
             return 0;
         }
         case WM_KEYDOWN: tecla(p, wp); return 0;
+        case WM_CHAR: comandosCaracter(s, (wchar_t)wp); return 0;
         case WM_COMMAND:
             if (LOWORD(wp) == ID_CAMPO) {
                 if (HIWORD(wp) == EN_CHANGE) InvalidateRect(w, NULL, FALSE);
                 return 0;
             }
             if (lp == 0) {  // atajos (GuiMain.cpp los manda como acciones)
-                int id = LOWORD(wp);
-                if (id >= P_SECCION) ejecutar(p, id, id == P_PRUEBA_NUEVA ? p->asignatura : id == P_PROFESOR ? -1 : 0);
+                const int id = LOWORD(wp) == P_BUSCAR ? (int)A_COMANDOS : LOWORD(wp);
+                if (s->comandos && id != 97) {  // con el buscador abierto, su atajo lo cierra
+                    comandosAccion(s, A_CERRAR_COMANDOS, 0);
+                    if (id == A_COMANDOS) return 0;
+                }
+                if (id == A_COMANDOS) comandosAccion(s, id, 0);
+                else if (id == P_DESHACER && GetFocus() == p->campo && SendMessageW(p->campo, EM_CANUNDO, 0, 0)) SendMessageW(p->campo, EM_UNDO, 0, 0);
+                else if (id >= P_SECCION) {
+                    ejecutar(p, id, id == P_PRUEBA_NUEVA ? p->asignatura : id == P_PROFESOR ? -1 : 0);
+                    if (!p->menu.empty() && !s->foco) {  // un menu abierto con el teclado se sigue con el teclado
+                        s->foco = true;
+                        s->focoAccion = p->menu[0].accion;
+                        s->focoDato = p->menu[0].dato;
+                        accesible::foco(w, s->focoAccion, s->focoDato);
+                    }
+                }
                 else if (id >= 100 && id < 100 + N_ITEMS) irA(ITEMS[id - 100].s);
                 else if (id == 99) {  // Ctrl+K: escribir una tarea
                     if (p->seccion != S_HOY && p->seccion != S_TAREAS) irA(S_TAREAS);
@@ -1732,7 +1942,10 @@ LRESULT CALLBACK procPrincipal(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             if (LOWORD(wp) != WA_INACTIVE) refrescar(true);  // el Profesor puede haber cambiado el resumen
             break;
         case WM_SETTINGCHANGE:
-            if (app::curso().ajustes.temaSistema && lp && lstrcmpiW((LPCWSTR)lp, L"ImmersiveColorSet") == 0) app::aplicarTema();
+            // El tema de Windows, su contraste y sus animaciones se siguen al momento
+            if (wp == SPI_SETHIGHCONTRAST || wp == SPI_SETCLIENTAREAANIMATION ||
+                (lp && lstrcmpiW((LPCWSTR)lp, L"ImmersiveColorSet") == 0 && (app::curso().ajustes.temaSistema || gui::sistemaConContraste())))
+                app::aplicarTema();
             break;
         case WM_CLOSE:
             if (!cerrarSesionAlSalir()) return 0;

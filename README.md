@@ -168,6 +168,10 @@ asignaturas. No distingue mayúsculas ni tildes. `↑` `↓` para moverse, `Intr
 | Atajo | Acción |
 |---|---|
 | `Ctrl+1` … `Ctrl+7` | Hoy, Semana, Tareas, Calendario, Asignaturas, Notas y Estadísticas |
+| `Ctrl+F` | Buscar o ir a cualquier asignatura, prueba, tarea, pantalla o acción |
+| `Ctrl+Z` / `Ctrl+Y` | Deshacer / rehacer |
+| `Ctrl` `+` / `Ctrl` `-` / `Ctrl+0` | Letra más grande / más pequeña / normal |
+| `Tab`, flechas, Intro, `Esc` | Usar la ventana sin ratón |
 | `Ctrl+K` | Escribir una tarea |
 | `Ctrl+N` | Nueva asignatura |
 | `F2` / `Ctrl+D` | Editar / duplicar la asignatura abierta |
@@ -229,7 +233,7 @@ set COMUNES=src\Json.cpp src\Fecha.cpp src\Modelo.cpp src\Rutas.cpp src\Almacen.
 g++ -std=c++17 -O2 -Iinclude %COMUNES% src\main.cpp -o gestor_asignaturas.exe -static -lshell32
 
 windres gestor.rc -O coff -o gestor_res.o
-g++ -std=c++17 -O2 -Wall -Iinclude %COMUNES% src\GuiMain.cpp src\GuiProfesor.cpp src\GuiProfesorEstudio.cpp src\GuiProfesorHerramientas.cpp src\GuiAjustes.cpp src\GuiPanel.cpp src\GuiPanelSemana.cpp src\GuiPanelNotas.cpp src\GuiPanelDatos.cpp src\GuiProfesorEnfoque.cpp src\GuiProfesorComandos.cpp src\GuiProfesorTemario.cpp src\GuiProfesorAmbiente.cpp src\Musica.cpp src\ProfesorMotor.cpp src\GuiUtil.cpp src\Spotify.cpp gestor_res.o -o gestor_gui.exe -mwindows -static -static-libgcc -static-libstdc++ -lgdiplus -lcomctl32 -lcomdlg32 -lshell32 -lole32 -lgdi32 -luser32 -lmsimg32 -ladvapi32 -lwinmm -lwinhttp -lbcrypt -lws2_32
+g++ -std=c++17 -O2 -Wall -Iinclude %COMUNES% src\GuiMain.cpp src\GuiProfesor.cpp src\GuiProfesorEstudio.cpp src\GuiProfesorHerramientas.cpp src\GuiAjustes.cpp src\GuiPanel.cpp src\GuiPanelSemana.cpp src\GuiPanelNotas.cpp src\GuiPanelDatos.cpp src\GuiPanelBuscar.cpp src\GuiAccesible.cpp src\GuiProfesorEnfoque.cpp src\GuiProfesorComandos.cpp src\GuiProfesorTemario.cpp src\GuiProfesorAmbiente.cpp src\Musica.cpp src\ProfesorMotor.cpp src\GuiUtil.cpp src\Spotify.cpp gestor_res.o -o gestor_gui.exe -mwindows -static -static-libgcc -static-libstdc++ -lgdiplus -loleacc -loleaut32 -lcomctl32 -lcomdlg32 -lshell32 -lole32 -lgdi32 -luser32 -lmsimg32 -ladvapi32 -lwinmm -lwinhttp -lbcrypt -lws2_32
 ```
 
 (Es lo mismo que hace `compilar.bat`; si cambia la lista de archivos, la de referencia es la suya.)
@@ -354,6 +358,9 @@ Universalis/
 | `GuiPanelSemana` | Semana (ratos que se arrastran) y Calendario | | x |
 | `GuiPanelNotas` | Asignaturas, ficha con simulador y Notas | | x |
 | `GuiPanelDatos` | Estadísticas, Perfil y Temas | | x |
+| `GuiPanelBuscar` | Lo que encuentra «Buscar o ir a…» (Ctrl+F) en la ventana principal | | x |
+| `GuiAccesible` | Hace legibles las ventanas dibujadas para los lectores de pantalla | | x |
+| `Historial` | Deshacer y rehacer (solo cabecera) | | x |
 | `GuiProfesor` | Ventana del profesor: navegación, tests, resultados, progreso, dudas | | x |
 | `GuiProfesorEstudio` | Inicio, tarjetas, resúmenes, desarrollo, iconos y texto con formato | | x |
 | `GuiProfesorHerramientas` | Buscador, glosario, mapa mental, calendario, logros, pomodoro, exportar | | x |

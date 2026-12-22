@@ -3,6 +3,7 @@
 //   GuiPanelSemana.cpp   Semana (plan de estudio) y Calendario
 //   GuiPanelNotas.cpp    Asignaturas, ficha de una asignatura y Notas
 //   GuiPanelDatos.cpp    Estadisticas, Perfil y Temas
+//   GuiPanelBuscar.cpp   lo que se encuentra con Ctrl+F
 //   GuiMain.cpp          datos, formularios y arranque (namespace app)
 // Se dibuja con las mismas piezas que el Profesor (ProfesorUi.hpp), asi que un tema los cambia a todos.
 #pragma once
@@ -20,7 +21,10 @@
 // examenes. Todas guardan y repintan solas.
 namespace app {
 Curso& curso();
-void guardar();
+// `que`: lo que se acaba de hacer («Tarea borrada»); sale un aviso con el boton «Deshacer».
+void guardar(const std::wstring& que = L"");
+void deshacer();
+void rehacer();
 bool confirmar(const std::wstring& texto);
 void nuevaAsignatura();
 void editarAsignatura(int asignatura);
@@ -33,6 +37,7 @@ void duplicarPrueba(int asignatura, int examen);
 void borrarPrueba(int asignatura, int examen);
 void ponerNota(int asignatura, int examen);
 void quitarNota(int asignatura, int examen);
+void ponerNotas(int asignatura = -1);                     // todas las que faltan, en un solo formulario
 void editarTarea(int id);
 void nuevoBloque(const Fecha& dia, int inicio);
 void editarBloque(int id);
@@ -46,6 +51,7 @@ void informe();
 void ajustes();
 void aplicarTema();
 void cambiarModo();
+void tamanoTexto(int paso);                               // -1, +1 o 0 (el normal)
 void guia();
 }  // namespace app
 
@@ -58,19 +64,20 @@ enum Seccion {
 };
 
 enum AccionPanel {
-    P_SECCION = 5000, P_PROFESOR, P_INFORME, P_AJUSTES, P_MODO, P_GUIA,
+    P_SECCION = 5000, P_PROFESOR, P_INFORME, P_AJUSTES, P_MODO, P_GUIA, P_DESHACER, P_REHACER, P_TEXTO_MAS, P_TEXTO_MENOS, P_BUSCAR,
+    P_TEXTO_NORMAL,
     // hoy y sesion de estudio
     P_EMPEZAR, P_EMPEZAR_BLOQUE, P_PAUSA, P_TERMINAR, P_DESCARTAR_SESION, P_MINUTOS, P_BLOQUE_HECHO,
     P_ELEGIR_ESTUDIO,
     // tareas
-    P_TAREA, P_TAREA_EDITAR, P_TAREA_BORRAR, P_TAREA_ANADIR, P_TAREAS_LIMPIAR,
+    P_TAREA, P_TAREA_EDITAR, P_TAREA_BORRAR, P_TAREA_ANADIR, P_TAREAS_LIMPIAR, P_EJEMPLO,
     // semana y calendario
     P_REPARTIR, P_SEMANA_MOVER, P_BLOQUE_NUEVO, P_BLOQUE_MENU, P_BLOQUE_EDITAR, P_BLOQUE_BORRAR,
     P_VACIAR, P_MES_MOVER, P_DIA, P_PRUEBA_EN_DIA, P_TAREA_EN_DIA, P_REJILLA,
     // asignaturas y notas
     P_ASIG_NUEVA, P_ASIG_VER, P_ASIG_VOLVER, P_ASIG_MENU, P_ASIG_EDITAR, P_ASIG_DUPLICAR, P_ASIG_BORRAR, P_CARPETA,
-    P_PRUEBA_NUEVA, P_PRUEBA_MENU, P_PRUEBA_EDITAR, P_PRUEBA_DUPLICAR, P_PRUEBA_BORRAR, P_NOTA, P_NOTA_QUITAR,
-    P_SIMULAR, P_SIMULAR_LIMPIAR, P_CUATRI,
+    P_PRUEBA_NUEVA, P_PRUEBA_MENU, P_PRUEBA_EDITAR, P_PRUEBA_DUPLICAR, P_PRUEBA_BORRAR, P_NOTA, P_NOTA_QUITAR, P_NOTAS_TODAS,
+    P_SIMULAR, P_SIMULAR_PASO, P_SIMULAR_LIMPIAR, P_CUATRI,  // PASO: medio punto con las flechas (dato * 2 + 1 = subir)
     // estadisticas, perfil y temas
     P_RANGO, P_APUNTAR, P_PERFIL_EDITAR, P_FOTO, P_FOTO_QUITAR, P_DIA_MAS, P_DIA_MENOS, P_HORA_ESTUDIO, P_OBJETIVO,
     P_OBJETIVO_DIA, P_PERIODOS, P_ESTILO, P_ACENTO, P_WINDOWS,
@@ -118,9 +125,8 @@ struct Panel {
     std::vector<OpcionMenu> menu;
     POINT menuEn = POINT();
     int menuDe = 0;                      // sobre que se abrio (id del bloque, asignatura...)
-    std::vector<Zona> todas;             // zonas sin recortar, para moverse con el tabulador
-    int focoAccion = 0, focoDato = -1;
-    bool foco = false;                   // se esta usando el teclado: se dibuja el aro
+    int vueltaAccion = 0, vueltaDato = -1;  // donde estaba el teclado antes de abrir el menu
+    std::size_t campoEn = 0;             // tras que zona va el campo de escribir al moverse con Tab
     ULONGLONG entrada = 0;               // al cambiar de pantalla las graficas crecen un momento
     SesionViva sesion;
     int minutosElegidos = 0;             // duracion elegida en Hoy (0 = la del plan)
@@ -149,6 +155,8 @@ struct Panel {
     std::string fotoRuta;
     std::wstring aviso;
     ULONGLONG avisoHasta = 0;
+    bool avisoDeshacer = false;          // el aviso lleva el boton «Deshacer»
+    bool avisoDicho = false;
     long hoy = 0;                        // para repintar al pasar de dia
 };
 
@@ -159,7 +167,8 @@ Panel& estado();
 void refrescar(bool releerResumen = false);
 void irA(Seccion s, int asignatura = -1);
 void aparienciaCambiada();               // tras cambiar de tema: fuentes y fondo nuevos
-void avisar(const std::wstring& t);      // aviso flotante unos segundos
+void avisar(const std::wstring& t, bool conDeshacer = false);  // unos segundos en la barra de titulo
+void ejecutar(Panel* p, int accion, int dato);
 bool cerrarSesionAlSalir();              // guarda el tiempo si hay un rato de estudio en marcha
 void prepararFoto(Panel* p);
 
@@ -197,6 +206,10 @@ void anadirPista(Panel* p, const RECT& r, const std::wstring& t);
 void filaTarea(Panel* p, HDC dc, RECT r, const Tarea& t, bool conFecha = true);
 std::wstring cuandoTarea(const Tarea& t);
 bool objetivoCumplido(const Asignatura& a, double objetivo);
+int sinPoner(const Asignatura& a);                       // pruebas ya hechas que esperan su nota
+std::wstring faltanNotas(int n);                         // «Faltan 2 notas»
+
+std::vector<Comando> comandosPanel(Estado* s);           // lo que se encuentra con Ctrl+F (GuiPanelBuscar.cpp)
 
 // ------------------------------------------------------------------ pantallas
 // Devuelven donde acaba el contenido.

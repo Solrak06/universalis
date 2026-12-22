@@ -67,8 +67,10 @@ void graficaTiempo(Panel* p, HDC dc, RECT r, const std::vector<Barra>& v, int ob
         const bool sobre = PtInRect(&zonaB, p->raton) && p->menu.empty();
         if (sobre) redondeado(dc, rect(zonaB.left, r.top, w / n, alto), E(s, 4), mezcla(tm.panel, tm.panelAlt, 0.8));
         if (b.minutos) redondeado(dc, rect(cx - ancho / 2, r.top + alto - std::max(E(s, 3), h), ancho, std::max(E(s, 3), h)), std::min(E(s, 4), std::max(1, h / 2)), sobre ? mezcla(tm.acento, tm.texto, 0.2) : tm.acento);
-        if ((n - 1 - i) % cada == 0)
+        if ((n - 1 - i) % cada == 0) {
+            accesible::Callado callado;  // el dia y su tiempo los dice la pista
             texto(dc, b.actual ? s->f.negrita : s->f.mini, b.actual ? tm.texto : tm.textoSuave, b.etiqueta, rect(cx - E(s, 40), r.top + alto + E(s, 6), E(s, 80), E(s, 18)), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        }
         anadirPista(p, zonaB, b.pista);
     }
     if (objetivo > 0) {
@@ -93,6 +95,12 @@ int mapa(Panel* p, HDC dc, int x, int y, int w, const plan::Actividad& act) {
     const int semanas = std::max(8, std::min(53, (w - etiquetas) / paso));
     const Fecha hoy = plan::soloDia(Fecha::hoy()), inicio = plan::sumarDias(plan::lunesDe(hoy), -(semanas - 1) * 7);
     int mes = -1, ultimoTexto = -100000;
+    {  // cientos de cuadros: al lector de pantalla se le resume
+        int con = 0;
+        for (const auto& q : act) con += q.second.algo() && q.first >= inicio.numeroDeDia() && q.first <= hoy.numeroDeDia();
+        accesible::texto(rect(x, y, w, E(s, 20) + 7 * paso), plural(con, L"día", L"días") + L" con actividad en las últimas " + std::to_wstring(semanas) + L" semanas. Racha actual: " + plural(plan::racha(act, hoy), L"día", L"días") + L".");
+    }
+    accesible::Callado callado;
     for (int c = 0; c < semanas; ++c) {
         const Fecha lunes = plan::sumarDias(inicio, c * 7);
         const int cx = x + etiquetas + c * paso;
@@ -172,7 +180,7 @@ int pintarEstadisticas(Panel* p, HDC dc, Area a) {
     tarjeta(p, dc, r);
     {
         const int col = wi / 5, y = a.y + E(s, 18);
-        cifraSuelta(p, dc, x, y, col - E(s, 10), gui::aW(plan::duracion(total.minutos)), L"Tiempo de estudio", gui::aW(plan::duracion((int)std::lround(total.minutos * 7.0 / std::max(7, dias)))) + L" a la semana");
+        cifraSuelta(p, dc, x, y, col - E(s, 10), gui::aW(plan::duracion(total.minutos)), L"Tiempo", gui::aW(plan::duracion((int)std::lround(total.minutos * 7.0 / std::max(7, dias)))) + L" a la semana");
         cifraSuelta(p, dc, x + col, y, col - E(s, 10), std::to_wstring(activos) + L" de " + std::to_wstring(dias), L"Días con estudio", std::to_wstring((int)std::lround(100.0 * activos / std::max(1, dias))) + L" % de los días");
         cifraSuelta(p, dc, x + 2 * col, y, col - E(s, 10), plural(plan::racha(act, hoy), L"día", L"días"), L"Racha actual", L"La mejor: " + plural(plan::mejorRacha(act), L"día", L"días"));
         cifraSuelta(p, dc, x + 3 * col, y, col - E(s, 10), std::to_wstring(total.respuestas), L"Preguntas", total.tarjetas ? L"y " + plural(total.tarjetas, L"tarjeta", L"tarjetas") : L"respondidas en tests");
@@ -260,7 +268,7 @@ int pintarEstadisticas(Panel* p, HDC dc, Area a) {
 namespace {
 
 // Valor con − y + a los lados.
-void ajustador(Panel* p, HDC dc, int x, int y, int w, const std::wstring& t, int menos, int dMenos, int mas, int dMas) {
+void ajustador(Panel* p, HDC dc, int x, int y, int w, const std::wstring& t, int menos, int dMenos, int mas, int dMas, const std::wstring& que) {
     Estado* s = &p->ui;
     const gui::Tema& tm = gui::tema();
     const int l = E(s, 32);
@@ -272,7 +280,9 @@ void ajustador(Panel* p, HDC dc, int x, int y, int w, const std::wstring& t, int
         const float cx = (r.left + r.right) / 2.0f, cy = (r.top + r.bottom) / 2.0f, q = (float)E(s, 5), g = std::max(1.4f, (float)s->factor * 1.5f);
         linea(dc, cx - q, cy, cx + q, cy, tm.texto, g);
         if (k) linea(dc, cx, cy - q, cx, cy + q, tm.texto, g);
+        accesible::describir(accesible::BOTON, que + (k ? L", media hora más" : L", media hora menos"));
         zona(s, r, ac, da);
+        p->pistas.push_back({r, k ? L"Media hora más" : L"Media hora menos"});
     }
     texto(dc, s->f.negrita, tm.texto, t, rect(x + l, y, w - 2 * l, l), DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 }
@@ -330,10 +340,11 @@ int pintarPerfil(Panel* p, HDC dc, Area a) {
         texto(dc, s->f.peque, tm.textoSuave, mayuscula(std::wstring(nombreDia(i)).substr(0, 3)), rect(cx, y, col - E(s, 12), E(s, 20)), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         texto(dc, s->f.negrita, pf.minutosDia[i] ? tm.texto : tm.textoSuave, pf.minutosDia[i] ? gui::aW(plan::duracion(pf.minutosDia[i])) : L"Nada", rect(cx, y + E(s, 20), col - E(s, 12), E(s, 24)), DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
         const int wa = std::min(col - E(s, 12), E(s, 78));
-        ajustador(p, dc, cx + (col - E(s, 12) - wa) / 2, y + E(s, 48), wa, L"", P_DIA_MENOS, i, P_DIA_MAS, i);
+        ajustador(p, dc, cx + (col - E(s, 12) - wa) / 2, y + E(s, 48), wa, L"", P_DIA_MENOS, i, P_DIA_MAS, i,
+                   mayuscula(nombreDia(i)) + L": " + (pf.minutosDia[i] ? gui::aW(plan::duracion(pf.minutosDia[i])) : L"nada"));
     }
     texto(dc, s->f.texto, tm.texto, L"Empiezo a estudiar sobre las", rect(x, a.y + E(s, 180), E(s, 220), E(s, 32)), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-    ajustador(p, dc, x + anchoTexto(dc, s->f.texto, L"Empiezo a estudiar sobre las") + E(s, 16), a.y + E(s, 180), E(s, 140), gui::aW(plan::hora(pf.horaEstudio)), P_HORA_ESTUDIO, -30, P_HORA_ESTUDIO, 30);
+    ajustador(p, dc, x + anchoTexto(dc, s->f.texto, L"Empiezo a estudiar sobre las") + E(s, 16), a.y + E(s, 180), E(s, 140), gui::aW(plan::hora(pf.horaEstudio)), P_HORA_ESTUDIO, -30, P_HORA_ESTUDIO, 30, L"Empiezo a las " + gui::aW(plan::hora(pf.horaEstudio)));
     a.y = r.bottom + hueco;
 
     // --- Objetivos y fechas de clase
@@ -454,7 +465,11 @@ int pintarTemas(Panel* p, HDC dc, Area a) {
         const int cx = x + E(s, 12), cy = a.y + E(s, 16);
         circulo(dc, cx, cy, E(s, 11), q);
         if (q == ac || encima(s, P_ACENTO, i)) arco(dc, cx, cy, E(s, 15), (float)std::max(1, E(s, 2)), 0, 360, q == ac ? tm.texto : tm.textoSuave);
-        zona(s, rect(x - E(s, 5), a.y - E(s, 1), E(s, 34), E(s, 34)), P_ACENTO, i);
+        const RECT rq = rect(x - E(s, 5), a.y - E(s, 1), E(s, 34), E(s, 34));
+        const std::wstring nombre = mayuscula(gui::nombreDeColor(q));
+        accesible::describir(accesible::OPCION, L"Color de acento: " + nombre, q == ac);
+        zona(s, rq, P_ACENTO, i);
+        p->pistas.push_back({rq, nombre});
         x += E(s, 36);
     }
     const std::wstring tw = L"Claro u oscuro como Windows";
@@ -483,6 +498,7 @@ int pintarTemas(Panel* p, HDC dc, Area a) {
             texto(dc, s->f.negrita, tm.texto, e.nombre, rect(cx + E(s, 2), cy + hm + E(s, 10), w - E(s, 70), E(s, 22)), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
             if (sel) texto(dc, s->f.peque, tm.textoSuave, L"En uso", rect(cx + w - E(s, 70), cy + hm + E(s, 10), E(s, 68), E(s, 22)), DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
             texto(dc, s->f.peque, tm.textoSuave, e.lema, rect(cx + E(s, 2), cy + hm + E(s, 32), w - E(s, 4), E(s, 20)), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+            accesible::describir(accesible::OPCION, std::wstring(L"Tema ") + e.nombre + L", " + e.lema + (e.oscuro ? L", oscuro" : L", claro"), sel);
             zona(s, rect(cx, cy, w, h), P_ESTILO, i);
         }
         a.y += (k + cols - 1) / cols * (h + hueco) + E(s, 12);
