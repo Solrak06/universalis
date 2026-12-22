@@ -169,6 +169,21 @@ int escalaInterfaz() { return g_escala; }
 
 int escalar(int medida) { return (medida * g_escala) / 100; }
 
+HBITMAP lienzo(HDC dc, int ancho, int alto) {
+    ancho = ancho > 0 ? ancho : 1;
+    alto = alto > 0 ? alto : 1;
+    BITMAPINFO bi;
+    ZeroMemory(&bi, sizeof(bi));
+    bi.bmiHeader.biSize = sizeof(bi.bmiHeader);
+    bi.bmiHeader.biWidth = ancho;
+    bi.bmiHeader.biHeight = -alto;
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 32;
+    void* px = NULL;
+    HBITMAP b = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &px, NULL, 0);
+    return b ? b : CreateCompatibleBitmap(dc, ancho, alto);
+}
+
 // Contraste entre dos colores (formula de WCAG): de 1 a 21.
 double contrasteEntre(COLORREF a, COLORREF b) {
     auto luz = [](COLORREF c) {

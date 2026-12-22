@@ -1064,7 +1064,7 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             GetClientRect(w, &r);
             if (!s->marco || s->marcoAncho != r.right || s->marcoAlto != r.bottom) {
                 if (s->marco) DeleteObject(s->marco);
-                s->marco = CreateCompatibleBitmap(dc, std::max(1L, r.right), std::max(1L, r.bottom));
+                s->marco = gui::lienzo(dc, r.right, r.bottom);
                 s->marcoAncho = r.right;
                 s->marcoAlto = r.bottom;
             }

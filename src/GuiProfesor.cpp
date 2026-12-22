@@ -3252,7 +3252,7 @@ void prepararFondo(Estado* s, HDC dc, int w, int h) {
     if (s->fondo && s->fondoAncho == w && s->fondoAlto == h) return;
     const gui::Tema& tm = gui::tema();
     if (s->fondo) DeleteObject(s->fondo);
-    s->fondo = CreateCompatibleBitmap(dc, std::max(1, w), std::max(1, h));
+    s->fondo = gui::lienzo(dc, w, h);
     s->fondoAncho = w;
     s->fondoAlto = h;
     HDC m = CreateCompatibleDC(dc);
@@ -4464,7 +4464,7 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
                 if (s->marco) DeleteObject(s->marco);
                 if (s->anterior) DeleteObject(s->anterior);
                 s->anterior = NULL;
-                s->marco = CreateCompatibleBitmap(dc, std::max(1L, r.right), std::max(1L, r.bottom));
+                s->marco = gui::lienzo(dc, r.right, r.bottom);
                 s->marcoAncho = r.right;
                 s->marcoAlto = r.bottom;
             }

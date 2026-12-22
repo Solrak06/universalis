@@ -96,6 +96,9 @@ Tema componerTema(bool oscuro, COLORREF acento, int paleta, bool contraste);
 COLORREF tintaSobre(COLORREF fondo);
 int escalaInterfaz();
 int escalar(int medida);  // aplica la escala a una medida en pixeles
+// Mapa de memoria de 32 bits para pintar una ventana entera: GDI+ dibuja directo en el.
+// Con CreateCompatibleBitmap cada trazo obliga a copiarlo de ida y vuelta (el doble de CPU).
+HBITMAP lienzo(HDC dc, int ancho, int alto);
 HBRUSH brochaFondo();
 HBRUSH brochaPanel();
 HBRUSH brochaAlt();
