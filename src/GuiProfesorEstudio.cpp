@@ -353,7 +353,7 @@ void botonIcono(Estado* s, HDC dc, RECT r, Icono i, const std::wstring& t, int a
     int tw = anchoTexto(dc, s->f.negrita, t);
     int total = lado + hueco + tw;
     int x = std::max((int)r.left + E(s, 12), (int)(r.left + r.right - total) / 2);
-    COLORREF tinta = estilo == PRIMARIO ? RGB(255, 255, 255) : estilo == PELIGRO ? tm.mal
+    COLORREF tinta = estilo == PRIMARIO ? gui::tintaSobre(tm.acento) : estilo == PELIGRO ? tm.mal
                    : (estilo == FANTASMA && !encima(s, accion, dato)) ? tm.textoSuave : tm.texto;
     if (!activo) tinta = mezcla(tinta, tm.fondo, 0.5);
     icono(s, dc, i, x + lado / 2, (r.top + r.bottom) / 2, lado, tinta);

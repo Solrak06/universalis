@@ -1,8 +1,8 @@
 # Universalis · Gestor de Asignaturas
 
-Programa en C++17 para llevar el control del curso: calendario de exámenes, desglose de
-notas con ponderaciones, nota media por asignatura y acceso directo a las carpetas de
-temario y prácticas. Exporta además un informe HTML.
+Programa en C++17 para llevar el curso: qué estudiar hoy, plan de la semana, tareas, calendario de pruebas,
+notas con ponderaciones, estadísticas de estudio y un profesor con IA sobre tus apuntes. Tiene perfil propio y 18 temas.
+Exporta además un informe HTML.
 
 Lo último que ha cambiado está en [NOVEDADES.md](NOVEDADES.md); el profesor con IA se explica en
 [PROFESOR.md](PROFESOR.md), y cómo conectarle la IA (Gemini por defecto, o LM Studio, llama.cpp, OpenAI,
@@ -12,7 +12,7 @@ Viene en **dos versiones que comparten el mismo código y el mismo fichero de da
 
 | Ejecutable | Qué es |
 |---|---|
-| `gestor_gui.exe` | Interfaz gráfica de Windows: ventana con calendario, tablas y botones |
+| `gestor_gui.exe` | Interfaz gráfica de Windows: plan de estudio, tareas, notas, estadísticas y Profesor |
 | `gestor_asignaturas.exe` | Versión de consola con menús de texto |
 
 Sin dependencias externas en C++: parser JSON, calendario y exportador están incluidos en el código.
@@ -40,48 +40,28 @@ Si prefieres hacer el acceso directo a mano: clic derecho sobre `gestor_gui.exe`
 
 ## La ventana
 
-Tres columnas: asignaturas, ficha de la asignatura y calendario.
+Barra lateral con las secciones y tu perfil, y el contenido a la derecha.
 
-```
-+---------------------------------------------------------------------------+
-| UNIVERSALIS                                [informe] [tema] [ajustes] [?]   |
-+---------------------+------------------------------+----------------------+
-| PRIMER CUATRIMESTRE |  ASIGNATURA                  |  CALENDARIO          |
-| dia nombre media    |  nombre en su color, ECTS    |  (mes dibujado)      |
-| [lista]             |  nota media grande + escala  |                      |
-|                     |  aviso de prueba cercana     |                      |
-| SEGUNDO CUATRIMESTRE|  barra de % evaluado         |                      |
-| [lista]             +------------------------------+----------------------+
-|                     |  PRUEBAS EVALUABLES          | PRUEBAS DEL DIA      |
-| Nueva Editar Dupl.  |  [tabla]                     |  24/12/2026          |
-| Borrar              |                              |  PL: Parcial 2 (25%) |
-| Carpeta Temario Pra.|  Anadir|Nota|Dupl|Edit|Borrar|  Clases: PL          |
-+---------------------+------------------------------+----------------------+
-| Media 8,06 · Notable   1.o: 8,06  2.o: --      Proxima: PL - Parcial 2 (en 5 dias) · 3 sin nota |
-+---------------------------------------------------------------------------+
-```
+| Sección | Para qué |
+|---|---|
+| **Hoy** | Lo que más conviene estudiar ahora y por qué, tu día, la semana en cifras, tareas y próximas pruebas |
+| **Semana** | Plan de estudio por horas. «Repartir la semana» lo rellena; los ratos se arrastran y se estiran |
+| **Tareas** | Lista por fechas. Se escriben en una línea: «memoria de CU el viernes 2h !» |
+| **Calendario** | El mes con pruebas y tareas; al pulsar un día, su detalle |
+| **Asignaturas** | Lo que llevas en cada una y la próxima prueba. Al pulsar una se abre su ficha, con simulador de notas |
+| **Notas** | Pruebas hechas sin nota y la media que necesitas para un 5, un 7 o un 9 |
+| **Estadísticas** | Tiempo de estudio, racha, aciertos, reparto por asignatura y mapa de actividad |
 
-Las asignaturas van en **dos listas separadas**, cada una con su rótulo de cuatrimestre, y
-la primera columna es el **día de clase**. Las columnas tienen ancho fijo: no se pueden
-arrastrar sin querer.
+**La barra de la nota.** Es la misma en todo el programa: en el color de la asignatura, los puntos que ya tienes; más tenue, los que
+están en juego; en gris, los perdidos. La raya vertical es tu objetivo.
 
-**Barra superior negra** con el título *UNIVERSALIS · Tu espacio académico* y los botones de informe,
-tema, ajustes y guía rápida. La barra de título de Windows también se pone oscura si tu versión lo soporta.
+**Cómo se reparte la semana.** Se usan las horas libres de tu perfil y se dan antes a lo que está más cerca, pesa más y necesita más
+nota. No se tocan los ratos hechos ni los que has puesto o movido tú, y se respetan las clases que tienen horario.
 
-**Todos los cuadros de diálogo son propios**, dibujados por el programa: formularios, avisos,
-confirmaciones y el selector de color (una rejilla de 24 muestras). Los cuadros estándar de
-Windows salen siempre en blanco, así que no se usa ninguno. Las barras de desplazamiento de
-las listas también se ponen oscuras.
+**Perfil.** Nombre, foto, carrera, meta, horas libres por día, objetivos y fechas de clase. Todo se guarda en `datos/`, en tu equipo.
 
-**Tu agenda del día** (abajo a la derecha) se dibuja por secciones: **Pruebas** de ese día (con su peso o su nota),
-**Clases** (las asignaturas que tienen clase ese día) y, si es hoy,
-**Para estudiar hoy** (las pruebas de las próximas dos semanas, de la más urgente a la menos, y las tarjetas
-pendientes). Cada fila lleva una franja del color de la asignatura y una pastilla («mañana», «09:00–11:00»,
-«40 %»). Pulsa una fila para abrir esa asignatura; si no cabe todo, se desplaza con la rueda.
-
-**Cuatrimestres y días de clase.** Cada asignatura tiene un cuatrimestre (1 o 2) y los días
-en que se imparte (`L M X J V S D`). Eso decide en qué lista aparece y qué se ve en su
-primera columna. El **calendario solo marca las pruebas evaluables**, nada más.
+**Temporizador.** «Empezar» arranca una sesión de la asignatura; el reloj sigue en la barra de arriba aunque cambies de sección. Al
+acabar se apunta en tus estadísticas. Si cierras el programa con el reloj en marcha, pregunta si quieres apuntar ese rato.
 
 ## El profesor
 
@@ -112,17 +92,18 @@ Todo se explica en [`PROFESOR.md`](PROFESOR.md).
 
 ## Personalización
 
-El **engranaje** abre la ventana de *Ajustes y personalización* (también `gestor_gui.exe --ajustes`).
+**Temas**, en la barra lateral, tiene los 18 estilos con su miniatura y el color de acento: un clic y cambia todo.
+**Ajustes** abre la ventana de *Ajustes y personalización* para retocar cada cosa (también `gestor_gui.exe --ajustes`).
 Los cambios se ven al momento en la propia ventana, que trae una vista previa. «Guardar» los aplica a todo
 el programa (ventana principal y Profesor) y «Cancelar» o `Esc` deja todo como estaba.
 
 | Sección | Ajustes |
 |---|---|
-| **Apariencia** | **Estilos** de un clic que lo cambian todo a la vez (Universalis, Aurora, Medianoche, Bosque, Atardecer, OLED, Papel, Minimal, Océano y Pizarra) · modo oscuro, claro o **como Windows** (cambia solo con el sistema) · 11 **paletas** de fondo (Grafito, Medianoche, Océano, Bosque, Ciruela, Vino, Arena, Carbón —negro puro para pantallas OLED—, Sepia, Pizarra y Rosa) · **color de acento** (14 colores u otro cualquiera) · color de la **barra superior** · **fondo** liso o con halos de color suaves, normales o intensos · **esquinas** rectas, suaves, redondeadas o muy redondeadas · efecto **cristal** (brillo y sombra) · **más contraste** en los textos |
+| **Apariencia** | **Estilos** de un clic que lo cambian todo a la vez (Universalis, Pizarra, Medianoche, Cobalto, Nórdico, Aurora, Neón, Bosque, Terminal, Café, Atardecer, OLED, Minimal, Océano, Menta, Lavanda, Sakura y Papel) · modo oscuro, claro o **como Windows** (cambia solo con el sistema) · 18 **paletas** de fondo (Grafito, Medianoche, Océano, Bosque, Ciruela, Vino, Arena, Carbón —negro puro para pantallas OLED—, Sepia, Pizarra, Rosa, Café, Nórdico, Lavanda, Terminal, Cobalto, Menta y Neón) · **color de acento** (14 colores u otro cualquiera) · color de la **barra superior** · **fondo** liso o con halos de color suaves, normales o intensos · **esquinas** rectas, suaves, redondeadas o muy redondeadas · efecto **cristal** (brillo y sombra) · **más contraste** en los textos |
 | **Texto y tamaño** | Tamaño de la interfaz (100–150 %) · tamaño de la letra (de pequeña a enorme) · **tipo de letra** (la de Windows, Segoe UI, Bahnschrift, Calibri, Verdana, Georgia, Consolas…; cada una se ve escrita con su letra) |
 | **Ventanas** | Animaciones al cambiar de pantalla · ancho del contenido (normal, amplio o todo el ancho) |
 | **Calendario y avisos** | Nombre del curso · semana desde el lunes · ver fin de semana · avisar de las pruebas a menos de N días · nota objetivo · ordenar asignaturas por día · preguntar antes de borrar |
-| **Estudio** | Minutos de concentración y de descanso del temporizador · poner música al concentrarse · **campanilla** al acabar cada bloque · **pantalla de descanso** con respiración guiada · **objetivo diario** de concentración (30 min a 4 h) |
+| **Estudio** | Minutos de concentración y de descanso del modo enfoque del Profesor · poner música al concentrarse · **campanilla** al acabar cada bloque · **pantalla de descanso** con respiración guiada · **objetivo diario** de concentración (30 min a 4 h) |
 | **Datos y ayuda** | Abrir las carpetas del programa, Asignaturas y datos · **copia de seguridad** fechada en `datos/copias/` · atajos · restablecer la apariencia |
 
 ## Música para estudiar y modo enfoque
@@ -186,65 +167,26 @@ asignaturas. No distingue mayúsculas ni tildes. `↑` `↓` para moverse, `Intr
 
 | Atajo | Acción |
 |---|---|
+| `Ctrl+1` … `Ctrl+7` | Hoy, Semana, Tareas, Calendario, Asignaturas, Notas y Estadísticas |
+| `Ctrl+K` | Escribir una tarea |
 | `Ctrl+N` | Nueva asignatura |
-| `Ctrl+D` | Duplicar asignatura |
-| `F2` | Editar asignatura |
+| `F2` / `Ctrl+D` | Editar / duplicar la asignatura abierta |
 | `Ctrl+P` | Nueva prueba |
-| `F3` | Editar prueba |
-| `Espacio` | Poner nota / marcar como pendiente |
-| `Supr` | Borrar la prueba elegida |
 | `Ctrl+E` | Exportar informe HTML |
 | `Ctrl+T` | Tema claro / oscuro |
-| `Ctrl+S` | Guardar ahora |
+| `Ctrl+,` | Ajustes |
+| `Ctrl+S` / `F5` | Guardar ahora / volver a leer los datos de estudio |
+| `Tab`, flechas e `Intro` | Moverse y pulsar sin ratón |
+| `F1` | Guía rápida (en el Profesor, todos sus atajos) |
 | `F9` (en el Profesor) | Modo enfoque |
 | `Ctrl+M` (en el Profesor) | Música sí / no |
 | `Ctrl+K` (en el Profesor) | Paleta de comandos: ir a cualquier pantalla, tema o acción |
-| `F1` (en el Profesor) | Todos los atajos del Profesor |
-| `F5` | Recargar la vista |
-| `F1` | Guía rápida |
 
-## La barra superior
+## Calificaciones
 
-Cuatro botones con icono, con su ayuda emergente al pasar el ratón:
+Cada nota se traduce a su nombre: Suspenso (menos de 5), Aprobado (5 – 5,9), Bien (6 – 6,9), Notable (7 – 8,9) y Sobresaliente (9 – 10).
 
-| Icono | Qué hace |
-|---|---|
-| Bandeja con flecha | Exporta el informe HTML |
-| Paleta | Alterna tema claro / oscuro |
-| Engranaje | Ajustes y personalización (ver abajo) |
-| Interrogación | Guía rápida (`F1`) |
-
-**Escala de calificaciones.** Cada nota se traduce a su nombre y su color:
-
-| Nota | Calificación | Color |
-|---|---|---|
-| menos de 5 | Suspenso | rojo |
-| 5 – 5,9 | Aprobado | naranja |
-| 6 – 6,9 | Bien | amarillo |
-| 7 – 8,9 | Notable | verde |
-| 9 – 10 | Sobresaliente | azul |
-
-Aparece en la tarjeta de resumen (pastilla junto a la nota media), en la columna
-*Calificación* de las dos tablas, en el pie con la media del expediente y en el informe HTML.
-
-**Modo oscuro.** La interfaz arranca en oscuro; el botón *Tema claro / Tema oscuro* alterna
-y la preferencia se guarda en el JSON. Fondos, listas, cabeceras de tabla y botones están
-dibujados por el programa, así que el tema se aplica de verdad a todo.
-
-**Calendario propio.** No es el control de Windows, está dibujado a mano para poder colorear
-días sueltos:
-
-- Cada asignatura tiene un **color**; los días con prueba se pintan con un fondo suave de ese
-  color y, si hay sitio, con el **nombre de la prueba dentro de la celda**.
-- Los días de los meses vecinos se ven atenuados, y el fin de semana en un tono más suave.
-- El **día de hoy** lleva un borde de acento; el **día seleccionado**, un recuadro relleno.
-- Flechas `<` `>`, botón **Hoy**, rueda del ratón o flechas del teclado para cambiar de mes.
-- La celda bajo el ratón se resalta.
-- Al **pulsar una prueba** en la tabla, el calendario salta a su mes y marca ese día.
-- Al **pulsar un día con prueba**, se selecciona automáticamente esa asignatura y esa prueba.
-
-Otros detalles: doble clic sobre una fila la abre para editarla, y todo se guarda solo tras
-cada cambio, en el mismo `datos/asignaturas.json` que usa la versión de consola.
+Todo se guarda solo tras cada cambio, en el mismo `datos/asignaturas.json` que usa la versión de consola.
 
 ## Dónde va el material de cada asignatura
 
@@ -282,12 +224,12 @@ carpeta de Code::Blocks) y genera los dos ejecutables.
 uno su punto de entrada):
 
 ```bat
-set COMUNES=src\Json.cpp src\Fecha.cpp src\Modelo.cpp src\Rutas.cpp src\Almacen.cpp src\Utilidades.cpp src\Calendario.cpp src\ExportadorHtml.cpp
+set COMUNES=src\Json.cpp src\Fecha.cpp src\Modelo.cpp src\Rutas.cpp src\Almacen.cpp src\Utilidades.cpp src\Calendario.cpp src\ExportadorHtml.cpp src\Planificador.cpp
 
 g++ -std=c++17 -O2 -Iinclude %COMUNES% src\main.cpp -o gestor_asignaturas.exe -static -lshell32
 
 windres gestor.rc -O coff -o gestor_res.o
-g++ -std=c++17 -O2 -Wall -Iinclude %COMUNES% src\GuiMain.cpp src\GuiProfesor.cpp src\GuiProfesorEstudio.cpp src\GuiProfesorHerramientas.cpp src\GuiAjustes.cpp src\GuiAgenda.cpp src\GuiProfesorEnfoque.cpp src\GuiProfesorComandos.cpp src\GuiProfesorTemario.cpp src\GuiProfesorAmbiente.cpp src\Musica.cpp src\ProfesorMotor.cpp src\GuiUtil.cpp src\GuiCalendario.cpp gestor_res.o -o gestor_gui.exe -mwindows -static -static-libgcc -static-libstdc++ -lgdiplus -lcomctl32 -lcomdlg32 -lshell32 -lole32 -lgdi32 -luser32 -lmsimg32 -ladvapi32 -lwinmm
+g++ -std=c++17 -O2 -Wall -Iinclude %COMUNES% src\GuiMain.cpp src\GuiProfesor.cpp src\GuiProfesorEstudio.cpp src\GuiProfesorHerramientas.cpp src\GuiAjustes.cpp src\GuiPanel.cpp src\GuiPanelSemana.cpp src\GuiPanelNotas.cpp src\GuiPanelDatos.cpp src\GuiProfesorEnfoque.cpp src\GuiProfesorComandos.cpp src\GuiProfesorTemario.cpp src\GuiProfesorAmbiente.cpp src\Musica.cpp src\ProfesorMotor.cpp src\GuiUtil.cpp src\Spotify.cpp gestor_res.o -o gestor_gui.exe -mwindows -static -static-libgcc -static-libstdc++ -lgdiplus -lcomctl32 -lcomdlg32 -lshell32 -lole32 -lgdi32 -luser32 -lmsimg32 -ladvapi32 -lwinmm -lwinhttp -lbcrypt -lws2_32
 ```
 
 (Es lo mismo que hace `compilar.bat`; si cambia la lista de archivos, la de referencia es la suya.)
@@ -384,7 +326,7 @@ Universalis/
 ├── ia.ejemplo.json             ejemplo de datos/ia.json
 ├── NOVEDADES.md                lo ultimo que ha cambiado
 ├── profesor/                   motor del profesor en Python (y sus pruebas en profesor/pruebas)
-├── pruebas/test_musica.cpp     pruebas de la musica (las compila compilar.bat)
+├── pruebas/                    pruebas en C++ de la musica y del planificador (las compila compilar.bat)
 ├── assets/                     retrato del profesor e iconos
 ├── Asignaturas/<CODIGO>/       temario y practicas de cada asignatura (se crea solo)
 ├── Musica/                     tus pistas de musica de fondo (opcional)
@@ -406,8 +348,12 @@ Universalis/
 | `ExportadorHtml` | Informe HTML autocontenido | x | x |
 | `main` | Menús de la versión de consola | x | |
 | `GuiUtil` | Tema, listas, botones, iconos y diálogos dibujados | | x |
-| `GuiCalendario` | Control de calendario propio con colores por asignatura | | x |
-| `GuiMain` | Ventana principal y acciones | | x |
+| `Planificador` | Prioridades, reparto de la semana, texto de las tareas y estadísticas de estudio | | x |
+| `GuiMain` | Arranque, formularios, perfil, atajos e informe | | x |
+| `GuiPanel` | Ventana principal: barra lateral, menús, temporizador, Hoy y Tareas | | x |
+| `GuiPanelSemana` | Semana (ratos que se arrastran) y Calendario | | x |
+| `GuiPanelNotas` | Asignaturas, ficha con simulador y Notas | | x |
+| `GuiPanelDatos` | Estadísticas, Perfil y Temas | | x |
 | `GuiProfesor` | Ventana del profesor: navegación, tests, resultados, progreso, dudas | | x |
 | `GuiProfesorEstudio` | Inicio, tarjetas, resúmenes, desarrollo, iconos y texto con formato | | x |
 | `GuiProfesorHerramientas` | Buscador, glosario, mapa mental, calendario, logros, pomodoro, exportar | | x |
@@ -416,7 +362,6 @@ Universalis/
 | `GuiProfesorComandos` | Paleta de comandos (Ctrl+K) y ayuda de atajos (F1) del Profesor | | x |
 | `GuiProfesorTemario` | Lector del temario: selección para preguntar, tests de lo que lees, panel del profesor | | x |
 | `GuiProfesorAmbiente` | Efectos visuales de la música de fondo (lluvia, olas, brasas…) | | x |
-| `GuiAgenda` | «Tu agenda del día» de la ventana principal, dibujada por secciones | | x |
 | `Musica` | Ambientes sintetizados (lluvia, olas, piano, tormenta, bosque...), campanilla y «Mi música» | | x |
 | `ProfesorMotor` | Arranca `profesor/servidor.py` y habla con él por tuberías | | x |
 | `profesor/*.py` | Motor del profesor en Python (ver `PROFESOR.md`) | | x |

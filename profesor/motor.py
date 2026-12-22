@@ -659,6 +659,7 @@ class Motor(Estudio, Herramientas, Temas):
         todos[codigo] = {k: resumen.get(k) for k in (
             'precision', 'respuestas', 'tests', 'racha', 'ultimo_dia', 'mis_fallos',
             'tarjetas_pendientes', 'tarjetas_nuevas', 'tarjetas_total')}
+        todos[codigo]['dias'] = self.banco.dias(codigo)  # para las estadísticas y el mapa de actividad
         todos[codigo]['ultima_nota'] = resumen['ultimas_notas'][-1] if resumen['ultimas_notas'] else None
         try:
             temporal = ruta.with_suffix('.tmp')

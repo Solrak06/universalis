@@ -58,6 +58,50 @@ void aplicarApariencia(const Curso& curso) {
     gui::ponerTema(temaOscuroEfectivo(curso), colorDe(curso.ajustes.colorAcento), curso.ajustes.escalaInterfaz);
 }
 
+// El orden es el de la galeria; se identifican por sus valores, asi que se puede cambiar.
+static const EstiloDeSerie ESTILOS[] = {
+    {L"Universalis", L"El de siempre", true, 0, "#5b9dff", L"", 100, 2, true, 0},
+    {L"Pizarra", L"Gris azulado", true, 9, "#6366f1", L"Segoe UI", 100, 1, false, 1},
+    {L"Medianoche", L"Azul profundo", true, 1, "#06b6d4", L"Bahnschrift", 100, 1, true, 3},
+    {L"Cobalto", L"Azul y amarillo", true, 15, "#facc15", L"", 50, 0, false, 3},
+    {L"Nórdico", L"Frío y sereno", true, 12, "#88c0d0", L"", 50, 0, false, 3},
+    {L"Aurora", L"Violeta y brillos", true, 4, "#8250f0", L"", 160, 3, true, 3},
+    {L"Neón", L"Noche eléctrica", true, 17, "#e879f9", L"Bahnschrift", 160, 3, true, 3},
+    {L"Bosque", L"Verde tranquilo", true, 3, "#22c55e", L"Calibri", 100, 2, true, 3},
+    {L"Terminal", L"Letra de consola", true, 14, "#4ade80", L"Consolas", 0, 0, false, 0},
+    {L"Café", L"Tostado y cálido", true, 11, "#e0a458", L"Trebuchet MS", 100, 1, false, 3},
+    {L"Atardecer", L"Cálido y vivo", true, 5, "#f97316", L"", 160, 3, true, 2},
+    {L"OLED", L"Negro puro, plano", true, 7, "#f59e0b", L"", 50, 0, false, 0},
+    {L"Minimal", L"Blanco y sobrio", false, 7, "#64748b", L"Segoe UI", 50, 0, false, 0},
+    {L"Océano", L"Claro y fresco", false, 2, "#0279b8", L"", 100, 2, true, 2},
+    {L"Menta", L"Limpio y suave", false, 16, "#0b7f75", L"", 160, 1, true, 3},
+    {L"Lavanda", L"Claro y violeta", false, 13, "#7c3aed", L"", 160, 1, true, 3},
+    {L"Sakura", L"Rosa delicado", false, 10, "#db2777", L"Trebuchet MS", 160, 2, true, 3},
+    {L"Papel", L"Sepia para leer", false, 8, "#b45309", L"Cambria", 50, 0, false, 1},
+};
+
+int numEstilos() { return (int)(sizeof(ESTILOS) / sizeof(ESTILOS[0])); }
+
+const EstiloDeSerie& estiloDeSerie(int i) { return ESTILOS[std::max(0, std::min(numEstilos() - 1, i))]; }
+
+int estiloActual(const Curso& curso) {
+    const Ajustes& a = curso.ajustes;
+    for (int i = 0; i < numEstilos(); ++i) {
+        const EstiloDeSerie& e = ESTILOS[i];
+        const std::wstring letra = gui::aW(a.fuente);
+        if (!a.temaSistema && curso.temaOscuro == e.oscuro && a.paleta == e.paleta && colorDe(a.colorAcento) == colorDe(e.acento) &&
+            a.esquinas == e.esquinas && a.fondo == e.fondo && a.cristal == e.cristal && a.barra == e.barra &&
+            (letra == e.fuente || letra.empty()))  // sin letra: la del estilo no esta instalada
+            return i;
+    }
+    return -1;
+}
+
+gui::Tema temaDeEstilo(int i) {
+    const EstiloDeSerie& e = estiloDeSerie(i);
+    return gui::componerTema(e.oscuro, colorDe(e.acento), e.paleta, false);
+}
+
 namespace {
 
 using namespace profesor::ui;
@@ -74,31 +118,6 @@ enum AccionAj {
     C_ESCALA, C_TEXTO, C_FUENTE, C_ANIMACIONES, C_ANCHURA, C_LUNES, C_FINDE, C_AVISO, C_OBJETIVO, C_ORDENAR,
     C_CONFIRMAR, C_POMODORO, C_DESCANSO, C_MUSICA, C_EXTRA, C_RESTABLECER, C_GUARDAR, C_CANCELAR, C_DEMO,
     C_CAMPANA, C_RESPIRACION, C_OBJETIVO_DIA, C_EFECTOS, C_ESTILO
-};
-
-// Estilos: combinaciones de serie de modo, paleta, acento, letra, esquinas, fondo, cristal y barra.
-struct EstiloDeSerie {
-    const wchar_t* nombre;
-    const wchar_t* lema;
-    bool oscuro;
-    int paleta;
-    const char* acento;
-    const wchar_t* fuente;
-    int esquinas, fondo;
-    bool cristal;
-    int barra;
-};
-const EstiloDeSerie ESTILOS[] = {
-    {L"Universalis", L"El de siempre", true, 0, "#5b9dff", L"", 100, 2, true, 0},
-    {L"Aurora", L"Violeta y brillos", true, 4, "#8b5cf6", L"", 160, 3, true, 3},
-    {L"Medianoche", L"Azul profundo", true, 1, "#06b6d4", L"Bahnschrift", 100, 1, true, 3},
-    {L"Bosque", L"Verde tranquilo", true, 3, "#22c55e", L"Corbel", 100, 2, true, 3},
-    {L"Atardecer", L"Cálido y vivo", true, 5, "#f97316", L"", 160, 3, true, 2},
-    {L"OLED", L"Negro puro, plano", true, 7, "#f59e0b", L"", 50, 0, false, 0},
-    {L"Papel", L"Sepia para leer", false, 8, "#b45309", L"Georgia", 50, 0, false, 1},
-    {L"Minimal", L"Blanco y sobrio", false, 7, "#64748b", L"Segoe UI", 50, 0, false, 0},
-    {L"Océano", L"Claro y fresco", false, 2, "#0ea5e9", L"", 100, 2, true, 2},
-    {L"Pizarra", L"Gris azulado", true, 9, "#6366f1", L"Segoe UI", 100, 1, false, 1},
 };
 
 const char* ACENTOS[] = {"#5b9dff", "#6366f1", "#8b5cf6", "#d946ef", "#ec4899", "#f43f5e",
@@ -311,7 +330,7 @@ int vistaPrevia(EstadoAj* o, HDC dc, int x, int y, int w) {
         g.FillPath(&b, &p);
     }
     redondeado(dc, rect(franja.left + E(s, 14), franja.top + E(s, 8), E(s, 24), E(s, 24)), E(s, 7), tm.acento);
-    texto(dc, s->f.negrita, RGB(255, 255, 255), L"U", rect(franja.left + E(s, 14), franja.top + E(s, 8), E(s, 24), E(s, 24)),
+    texto(dc, s->f.negrita, gui::tintaSobre(tm.acento), L"U", rect(franja.left + E(s, 14), franja.top + E(s, 8), E(s, 24), E(s, 24)),
           DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     texto(dc, s->f.negrita, gui::textoBarraSuperior(), L"Vista previa", rect(franja.left + E(s, 48), franja.top, E(s, 300), E(s, 40)),
           DT_LEFT | DT_VCENTER | DT_SINGLELINE);
@@ -346,24 +365,11 @@ int vistaPrevia(EstadoAj* o, HDC dc, int x, int y, int w) {
     return alto;
 }
 
-// El estilo de serie que coincide con lo elegido (-1 si se ha retocado).
-int estiloActual(EstadoAj* o) {
-    const Ajustes& a = o->trabajo.ajustes;
-    for (int i = 0; i < cuantos(ESTILOS); ++i) {
-        const EstiloDeSerie& e = ESTILOS[i];
-        if (!a.temaSistema && o->trabajo.temaOscuro == e.oscuro && a.paleta == e.paleta && colorDe(a.colorAcento) == colorDe(e.acento) &&
-            a.esquinas == e.esquinas && a.fondo == e.fondo && a.cristal == e.cristal && a.barra == e.barra &&
-            (gui::aW(a.fuente) == e.fuente || (!*e.fuente && a.fuente.empty())))
-            return i;
-    }
-    return -1;
-}
-
 // Tarjetas de los estilos de serie: cada una es una ventanita en miniatura con sus colores.
 void filaEstilos(EstadoAj* o, HDC dc, int x, int& y, int w) {
     Estado* s = &o->ui;
     const gui::Tema& tm = gui::tema();
-    int n = cuantos(ESTILOS), mw = E(s, 150), mh = E(s, 86), hueco = E(s, 12), pie = E(s, 44);
+    int n = numEstilos(), mw = E(s, 150), mh = E(s, 86), hueco = E(s, 12), pie = E(s, 44);
     int porFila = std::max(1, (w - E(s, 40) + hueco) / (mw + hueco));
     int filas = (n + porFila - 1) / porFila;
     int alto = E(s, 64) + filas * (mh + pie) + (filas - 1) * hueco + E(s, 16);
@@ -376,7 +382,7 @@ void filaEstilos(EstadoAj* o, HDC dc, int x, int& y, int w) {
                         gui::ICONO_NINGUNO);
     texto(dc, s->f.peque, tm.textoSuave, L"Un clic lo cambia todo a la vez. Después puedes retocar cada cosa más abajo.",
           rect(x + E(s, 20), y + E(s, 38), w - E(s, 40), E(s, 20)), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-    int actual = estiloActual(o);
+    int actual = estiloActual(o->trabajo);
     int x0 = x + E(s, 20) + (w - E(s, 40) - (porFila * (mw + hueco) - hueco)) / 2;
     for (int i = 0; i < n; ++i) {
         const EstiloDeSerie& e = ESTILOS[i];
@@ -646,7 +652,7 @@ void pintarBarra(EstadoAj* o, HDC dc, RECT b) {
     DeleteObject(br);
     int h = b.bottom - b.top, x = b.left + E(s, 16);
     redondeado(dc, rect(x, (h - E(s, 28)) / 2, E(s, 28), E(s, 28)), E(s, 8), tm.acento);
-    texto(dc, s->f.negrita, RGB(255, 255, 255), L"U", rect(x, (h - E(s, 28)) / 2, E(s, 28), E(s, 28)),
+    texto(dc, s->f.negrita, gui::tintaSobre(tm.acento), L"U", rect(x, (h - E(s, 28)) / 2, E(s, 28), E(s, 28)),
           DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     texto(dc, s->f.negrita, tinta, L"Ajustes y personalización", rect(x + E(s, 40), 0, E(s, 400), h), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     RECT r = rect(b.right - E(s, 46), 0, E(s, 46), h);
@@ -811,19 +817,7 @@ void ejecutar(EstadoAj* o, int accion, int dato) {
             if (dato < 2) o->trabajo.temaOscuro = dato == 0;
             break;
         case C_PALETA: a.paleta = dato; break;
-        case C_ESTILO: {
-            const EstiloDeSerie& e = ESTILOS[std::max(0, std::min(cuantos(ESTILOS) - 1, dato))];
-            a.temaSistema = false;
-            o->trabajo.temaOscuro = e.oscuro;
-            a.paleta = e.paleta;
-            a.colorAcento = e.acento;
-            a.fuente = *e.fuente && existeFuente(e.fuente) ? gui::aUtf8(e.fuente) : "";
-            a.esquinas = e.esquinas;
-            a.fondo = e.fondo;
-            a.cristal = e.cristal;
-            a.barra = e.barra;
-            break;
-        }
+        case C_ESTILO: ponerEstiloDeSerie(o->trabajo, dato); break;
         case C_ACENTO: a.colorAcento = ACENTOS[dato]; break;
         case C_ACENTO_OTRO: {
             COLORREF elegido = 0;
@@ -1045,6 +1039,20 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
 }
 
 }  // namespace
+
+void ponerEstiloDeSerie(Curso& curso, int i) {
+    const EstiloDeSerie& e = estiloDeSerie(i);
+    Ajustes& a = curso.ajustes;
+    a.temaSistema = false;
+    curso.temaOscuro = e.oscuro;
+    a.paleta = e.paleta;
+    a.colorAcento = e.acento;
+    a.fuente = *e.fuente && existeFuente(e.fuente) ? gui::aUtf8(e.fuente) : "";
+    a.esquinas = e.esquinas;
+    a.fondo = e.fondo;
+    a.cristal = e.cristal;
+    a.barra = e.barra;
+}
 
 bool abrir(HWND padre, Curso& curso, const std::vector<AccionExtra>& acciones) {
     Gdiplus::GdiplusStartupInput entrada;

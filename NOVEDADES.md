@@ -1,5 +1,50 @@
 # Novedades
 
+## 22 de diciembre de 2026
+
+### Ventana nueva
+
+La ventana principal se ha rehecho entera. Mismo estilo (paneles, barra lateral, oscuro de serie), pero ordenada por lo que
+necesitas en cada momento:
+
+- **Hoy**: qué te conviene estudiar ahora y por qué, tu día (clases, pruebas y ratos de estudio), la semana en cifras, tareas y
+  próximas pruebas. Un botón arranca el reloj.
+- **Semana**: el plan de estudio. «Repartir la semana» coloca tus horas libres entre las pruebas que vienen, según lo cerca que
+  están, lo que pesan y la nota que necesitas. Los ratos se arrastran para moverlos y se estiran para alargarlos; lo que pones
+  o mueves tú, el reparto no lo toca.
+- **Tareas**: se escriben como salen. «Memoria de CU el viernes 2h !» crea la tarea con asignatura, fecha, duración y prioridad.
+- **Calendario**: mes con pruebas y tareas, y el detalle del día elegido.
+- **Asignaturas** y su **ficha**: lo que llevas, lo que está en juego y lo que se ha perdido, en una sola barra. Mueve los
+  deslizadores de las pruebas sin nota para ver con qué acabarías.
+- **Notas**: las que faltan por poner y la media que necesitas para un 5, un 7 o un 9.
+- **Estadísticas**: tiempo de estudio, días, racha, aciertos, reparto por asignatura y mapa de actividad.
+
+### Perfil
+
+- **Tu perfil**: nombre, foto, carrera, meta del curso, horas libres de cada día y objetivos de nota y de estudio. Se guarda solo
+  en tu equipo (`datos/`), sin cuenta ni contraseña.
+- Fechas de clase de cada cuatrimestre: fuera de ellas y en Navidad no salen clases en tu semana.
+
+### Temporizador
+
+- Sesiones de 25, 45, 60 o 90 minutos por asignatura. El reloj queda a la vista en la barra de arriba mientras usas el resto del
+  programa, y al terminar el rato se apunta solo. También puedes apuntar a mano lo que estudias fuera.
+
+### Temas
+
+- **Temas** en el menú: 18 estilos (12 oscuros y 6 claros) con su miniatura. Un clic cambia todo el programa, también el Profesor.
+  Nuevos: Cobalto, Nórdico, Neón, Terminal, Café, Menta, Lavanda y Sakura.
+- Los textos secundarios y los colores de estado cumplen contraste 4,5:1 en los 18.
+- Los formularios (fechas y listas incluidas) usan los colores del tema.
+
+### Otros cambios
+
+- El horario de cada asignatura es opcional: «15:00-17:00» o «L 15-17, X 9-11».
+- `Ctrl+1` a `Ctrl+7` cambian de sección y `Ctrl+K` escribe una tarea.
+- La ventana recuerda su sitio y su tamaño.
+- Las listas por cuatrimestre, la agenda del día y la barra de navegación anteriores ya no existen: su contenido está en Hoy,
+  Semana y Asignaturas.
+
 ## 13 de diciembre de 2026
 
 ### IA: Gemini en lugar de Ollama

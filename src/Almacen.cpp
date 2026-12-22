@@ -43,6 +43,7 @@ static js::Valor aJson(const Asignatura& a) {
     v["cuatrimestre"] = js::Valor(a.cuatrimestre);
     v["cuatri"] = js::Valor(a.cuatri);
     v["diasClase"] = js::Valor(a.diasClase);
+    if (!a.horario.empty()) v["horario"] = js::Valor(a.horario);
     v["color"] = js::Valor(a.color);
     v["carpetaTemario"] = js::Valor(a.carpetaTemario);
     v["carpetaPracticas"] = js::Valor(a.carpetaPracticas);
@@ -62,6 +63,7 @@ static Asignatura asignaturaDesdeJson(const js::Valor& v) {
     a.cuatri = v["cuatri"].comoEntero(1);
     if (a.cuatri != 1 && a.cuatri != 2) a.cuatri = 1;
     a.diasClase = normalizarDiasClase(v["diasClase"].comoCadena());
+    a.horario = v["horario"].comoCadena();
     a.color = v["color"].comoCadena();
     a.carpetaTemario = v["carpetaTemario"].comoCadena();
     a.carpetaPracticas = v["carpetaPracticas"].comoCadena();
@@ -71,6 +73,118 @@ static Asignatura asignaturaDesdeJson(const js::Valor& v) {
     }
     a.ordenarExamenes();
     return a;
+}
+
+// Una fecha sin poner se guarda como "" y se lee como anio 0.
+static std::string fechaOpcional(const Fecha& f) { return f.anio > 0 ? f.aTexto() : std::string(); }
+
+static Fecha leerFecha(const js::Valor& v) {
+    Fecha f;
+    if (!Fecha::desdeTexto(v.comoCadena(), f)) f = Fecha();
+    return f;
+}
+
+static int entreLimites(int v, int minimo, int maximo) { return v < minimo ? minimo : v > maximo ? maximo : v; }
+
+static js::Valor aJson(const Perfil& p) {
+    js::Valor v = js::Valor::objeto();
+    v["nombre"] = js::Valor(p.nombre);
+    v["carrera"] = js::Valor(p.carrera);
+    v["centro"] = js::Valor(p.centro);
+    v["curso"] = js::Valor(p.curso);
+    v["meta"] = js::Valor(p.meta);
+    v["foto"] = js::Valor(p.foto);
+    v["color"] = js::Valor(p.color);
+    js::Valor dias = js::Valor::array();
+    for (int m : p.minutosDia) dias.agregar(js::Valor(m));
+    v["minutosDia"] = dias;
+    v["horaEstudio"] = js::Valor(p.horaEstudio);
+    return v;
+}
+
+static Perfil perfilDesdeJson(const js::Valor& v) {
+    Perfil p;
+    p.nombre = v["nombre"].comoCadena();
+    p.carrera = v["carrera"].comoCadena();
+    p.centro = v["centro"].comoCadena();
+    p.curso = v["curso"].comoCadena();
+    p.meta = v["meta"].comoCadena();
+    p.foto = v["foto"].comoCadena();
+    p.color = v["color"].comoCadena();
+    const js::Valor& dias = v["minutosDia"];
+    for (std::size_t i = 0; i < 7 && i < dias.tam(); ++i) p.minutosDia[i] = entreLimites(dias[i].comoEntero(), 0, 720);
+    p.horaEstudio = entreLimites(v["horaEstudio"].comoEntero(p.horaEstudio), 0, 23 * 60);
+    return p;
+}
+
+static js::Valor aJson(const Tarea& t) {
+    js::Valor v = js::Valor::objeto();
+    v["id"] = js::Valor(t.id);
+    v["texto"] = js::Valor(t.texto);
+    v["asignatura"] = js::Valor(t.asignatura);
+    v["fecha"] = js::Valor(fechaOpcional(t.fecha));
+    v["minutos"] = js::Valor(t.minutos);
+    v["importante"] = js::Valor(t.importante);
+    v["hecha"] = js::Valor(t.hecha);
+    v["hechaEl"] = js::Valor(fechaOpcional(t.hechaEl));
+    return v;
+}
+
+static Tarea tareaDesdeJson(const js::Valor& v) {
+    Tarea t;
+    t.id = v["id"].comoEntero();
+    t.texto = v["texto"].comoCadena();
+    t.asignatura = v["asignatura"].comoCadena();
+    t.fecha = leerFecha(v["fecha"]);
+    t.minutos = entreLimites(v["minutos"].comoEntero(), 0, 6000);
+    t.importante = v["importante"].comoBool(false);
+    t.hecha = v["hecha"].comoBool(false);
+    t.hechaEl = leerFecha(v["hechaEl"]);
+    return t;
+}
+
+static js::Valor aJson(const Bloque& b) {
+    js::Valor v = js::Valor::objeto();
+    v["id"] = js::Valor(b.id);
+    v["asignatura"] = js::Valor(b.asignatura);
+    v["que"] = js::Valor(b.que);
+    v["dia"] = js::Valor(fechaOpcional(b.dia));
+    v["inicio"] = js::Valor(b.inicio);
+    v["minutos"] = js::Valor(b.minutos);
+    v["hecho"] = js::Valor(b.hecho);
+    v["fijo"] = js::Valor(b.fijo);
+    return v;
+}
+
+static Bloque bloqueDesdeJson(const js::Valor& v) {
+    Bloque b;
+    b.id = v["id"].comoEntero();
+    b.asignatura = v["asignatura"].comoCadena();
+    b.que = v["que"].comoCadena();
+    b.dia = leerFecha(v["dia"]);
+    b.minutos = entreLimites(v["minutos"].comoEntero(60), 5, 720);
+    b.inicio = entreLimites(v["inicio"].comoEntero(17 * 60), 0, 24 * 60 - b.minutos);
+    b.hecho = v["hecho"].comoBool(false);
+    b.fijo = v["fijo"].comoBool(false);
+    return b;
+}
+
+static js::Valor aJson(const Sesion& s) {
+    js::Valor v = js::Valor::objeto();
+    v["asignatura"] = js::Valor(s.asignatura);
+    v["que"] = js::Valor(s.que);
+    v["cuando"] = js::Valor(fechaOpcional(s.cuando));
+    v["minutos"] = js::Valor(s.minutos);
+    return v;
+}
+
+static Sesion sesionDesdeJson(const js::Valor& v) {
+    Sesion s;
+    s.asignatura = v["asignatura"].comoCadena();
+    s.que = v["que"].comoCadena();
+    s.cuando = leerFecha(v["cuando"]);
+    s.minutos = entreLimites(v["minutos"].comoEntero(), 0, 1440);
+    return s;
 }
 
 // ------------------------------------------------------------------ ficheros
@@ -118,7 +232,7 @@ bool Almacen::cargar(Curso& curso) {
     ajustes.confirmarBorrado = aj["confirmarBorrado"].comoBool(true);
     auto entre = [](int v, int minimo, int maximo) { return v < minimo ? minimo : v > maximo ? maximo : v; };
     ajustes.temaSistema = aj["temaSistema"].comoBool(false);
-    ajustes.paleta = entre(aj["paleta"].comoEntero(0), 0, 20);
+    ajustes.paleta = entre(aj["paleta"].comoEntero(0), 0, 40);
     ajustes.fuente = aj["fuente"].comoCadena("");
     ajustes.tamTexto = entre(aj["tamTexto"].comoEntero(100), 85, 135);
     ajustes.esquinas = entre(aj["esquinas"].comoEntero(100), 0, 200);
@@ -138,6 +252,27 @@ bool Almacen::cargar(Curso& curso) {
     const js::Valor& lista = raiz["asignaturas"];
     for (std::size_t i = 0; i < lista.tam(); ++i) {
         nuevo.asignaturas.push_back(asignaturaDesdeJson(lista[i]));
+    }
+    nuevo.perfil = perfilDesdeJson(raiz["perfil"]);
+    const js::Valor& periodos = raiz["periodos"];
+    for (std::size_t i = 0; i < 2 && i < periodos.tam(); ++i) {
+        nuevo.periodos[i].desde = leerFecha(periodos[i]["desde"]);
+        nuevo.periodos[i].hasta = leerFecha(periodos[i]["hasta"]);
+    }
+    const js::Valor& tareas = raiz["tareas"];
+    for (std::size_t i = 0; i < tareas.tam(); ++i) {
+        Tarea t = tareaDesdeJson(tareas[i]);
+        if (!t.texto.empty()) nuevo.tareas.push_back(t);
+    }
+    const js::Valor& bloques = raiz["bloques"];
+    for (std::size_t i = 0; i < bloques.tam(); ++i) {
+        Bloque b = bloqueDesdeJson(bloques[i]);
+        if (b.dia.anio > 0) nuevo.bloques.push_back(b);
+    }
+    const js::Valor& sesiones = raiz["sesiones"];
+    for (std::size_t i = 0; i < sesiones.tam(); ++i) {
+        Sesion s = sesionDesdeJson(sesiones[i]);
+        if (s.cuando.anio > 0 && s.minutos > 0) nuevo.sesiones.push_back(s);
     }
     curso = std::move(nuevo);
     return true;
@@ -182,6 +317,25 @@ bool Almacen::guardar(const Curso& curso) {
     js::Valor lista = js::Valor::array();
     for (const auto& a : curso.asignaturas) lista.agregar(aJson(a));
     raiz["asignaturas"] = lista;
+
+    raiz["perfil"] = aJson(curso.perfil);
+    js::Valor periodos = js::Valor::array();
+    for (const Periodo& p : curso.periodos) {
+        js::Valor v = js::Valor::objeto();
+        v["desde"] = js::Valor(fechaOpcional(p.desde));
+        v["hasta"] = js::Valor(fechaOpcional(p.hasta));
+        periodos.agregar(v);
+    }
+    raiz["periodos"] = periodos;
+    js::Valor tareas = js::Valor::array();
+    for (const auto& t : curso.tareas) tareas.agregar(aJson(t));
+    raiz["tareas"] = tareas;
+    js::Valor bloques = js::Valor::array();
+    for (const auto& b : curso.bloques) bloques.agregar(aJson(b));
+    raiz["bloques"] = bloques;
+    js::Valor sesiones = js::Valor::array();
+    for (const auto& s : curso.sesiones) sesiones.agregar(aJson(s));
+    raiz["sesiones"] = sesiones;
 
     const std::string carpeta = rutas::padre(ruta_);
     if (!carpeta.empty() && !rutas::crearDirectorios(carpeta)) {

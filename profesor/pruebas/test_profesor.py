@@ -787,6 +787,25 @@ class PruebasMotor(unittest.TestCase):
         self.assertEqual(datos['IA']['mis_fallos'], 5)
         self.assertEqual(datos['IA']['racha'], 1)
         self.assertEqual(datos['IA']['ultima_nota'], 0)
+        from datetime import date
+        self.assertEqual(datos['IA']['dias'], [[date.today().isoformat(), 0, 5, 0, 0]])
+
+    def test_actividad_sin_abrir_el_profesor(self):
+        import actividad
+        self.abrir()
+        self.motor.banco.registrar_estudio('IA', 25)
+        ruta = self.t.datos / 'resumen.json'
+        ruta.write_text(json.dumps({'IA': {'precision': 70}, 'VIEJA': {'tests': 2}}), encoding='utf-8')
+        self.assertTrue(actividad.publicar(self.t.datos))
+        datos = json.loads(ruta.read_text(encoding='utf-8'))
+        self.assertEqual(datos['IA']['precision'], 70)      # lo demás no se toca
+        self.assertEqual(datos['IA']['dias'][0][1], 25)
+        self.assertEqual(datos['VIEJA'], {'tests': 2})
+        self.assertFalse(actividad.publicar(self.t.datos))  # sin cambios no se vuelve a escribir
+
+    def test_actividad_sin_base_de_datos(self):
+        import actividad
+        self.assertFalse(actividad.publicar(self.t.datos / 'no-existe'))
 
     def test_racha(self):
         from datetime import date

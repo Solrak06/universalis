@@ -84,6 +84,11 @@ COLORREF textoBarraSuperior();
 
 // Color de acento y escala (100 = normal, 115, 130...) salen de los ajustes.
 void ponerTema(bool oscuro, COLORREF acento = 0, int escala = 100);
+// Los colores de un tema sin aplicarlo (para dibujar la miniatura de cada estilo).
+double contrasteEntre(COLORREF a, COLORREF b);  // de 1 a 21 (WCAG)
+Tema componerTema(bool oscuro, COLORREF acento, int paleta, bool contraste);
+// Negro o blanco, el que mejor se lee encima de ese color (botones de acento, marcas).
+COLORREF tintaSobre(COLORREF fondo);
 int escalaInterfaz();
 int escalar(int medida);  // aplica la escala a una medida en pixeles
 HBRUSH brochaFondo();
@@ -177,7 +182,7 @@ bool abrirEnSistema(HWND padre, const std::wstring& ruta);
 
 // --------------------------------------------------------------- formulario
 struct Campo {
-    enum Tipo { Texto, Numero, Fecha, Casilla, Color, Accion };
+    enum Tipo { Texto, Numero, Fecha, Casilla, Color, Accion, Lista };
 
     std::wstring etiqueta;
     std::wstring valor;  // entrada y salida
@@ -187,7 +192,8 @@ struct Campo {
     void (*accion)(HWND) = NULL;  // solo para Tipo::Accion
     std::wstring pista;   // ejemplo en gris dentro del campo vacio («Ej.: SOA»)
     std::wstring ayuda;   // explicacion corta bajo la etiqueta
-    bool opcional = false; // Numero: se puede dejar vacio (valor "")
+    bool opcional = false; // Numero y Fecha: se puede dejar vacio (valor "")
+    std::vector<std::wstring> opciones;  // Lista: el valor es el texto de la opcion elegida
 
     Campo() = default;
     Campo(std::wstring et, std::wstring val, Tipo t = Texto)

@@ -77,6 +77,13 @@ const Paleta PALETAS[] = {
     {L"Sepia", RGB(176, 124, 64), 0.10, 0.13},   // papel envejecido: lo mas comodo para leer mucho rato
     {L"Pizarra", RGB(84, 104, 132), 0.16, 0.09},
     {L"Rosa", RGB(219, 39, 119), 0.11, 0.05},
+    {L"Café", RGB(150, 98, 60), 0.16, 0.11},
+    {L"Nórdico", RGB(94, 129, 172), 0.23, 0.11},
+    {L"Lavanda", RGB(139, 124, 224), 0.15, 0.10},
+    {L"Terminal", RGB(18, 150, 84), 0.09, 0.05},
+    {L"Cobalto", RGB(18, 72, 200), 0.26, 0.09},
+    {L"Menta", RGB(38, 178, 138), 0.10, 0.08},
+    {L"Neón", RGB(110, 24, 190), 0.17, 0.06},
 };
 const int N_PALETAS = (int)(sizeof(PALETAS) / sizeof(PALETAS[0]));
 const int PALETA_CARBON = 7;
@@ -121,6 +128,99 @@ int escalaInterfaz() { return g_escala; }
 
 int escalar(int medida) { return (medida * g_escala) / 100; }
 
+// Contraste entre dos colores (formula de WCAG): de 1 a 21.
+double contrasteEntre(COLORREF a, COLORREF b) {
+    auto luz = [](COLORREF c) {
+        double v[3] = {GetRValue(c) / 255.0, GetGValue(c) / 255.0, GetBValue(c) / 255.0};
+        for (double& x : v) x = x <= 0.03928 ? x / 12.92 : std::pow((x + 0.055) / 1.055, 2.4);
+        return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+    };
+    const double p = luz(a), q = luz(b);
+    return (std::max(p, q) + 0.05) / (std::min(p, q) + 0.05);
+}
+
+Tema componerTema(bool oscuro, COLORREF acento, int paleta, bool contraste) {
+    Tema t;
+    t.oscuro = oscuro;
+    // Grises neutros (sin el tinte azul marino de antes) y contrastes suaves entre capas.
+    if (oscuro) {
+        t.fondo = RGB(12, 13, 17);
+        t.panel = RGB(22, 24, 30);
+        t.panelAlt = RGB(32, 35, 43);
+        t.texto = RGB(237, 239, 243);
+        t.textoSuave = RGB(146, 152, 166);
+        t.borde = RGB(42, 45, 55);
+        t.acento = RGB(99, 140, 255);
+        t.seleccion = RGB(42, 58, 102);
+        t.textoSeleccion = RGB(255, 255, 255);
+        t.ok = RGB(52, 211, 153);
+        t.medio = RGB(251, 191, 36);
+        t.mal = RGB(248, 113, 113);
+    } else {
+        t.fondo = RGB(243, 244, 247);
+        t.panel = RGB(255, 255, 255);
+        t.panelAlt = RGB(239, 241, 246);
+        t.texto = RGB(20, 23, 31);
+        t.textoSuave = RGB(98, 105, 120);
+        t.borde = RGB(225, 228, 235);
+        t.acento = RGB(59, 100, 230);
+        t.seleccion = RGB(214, 225, 255);
+        t.textoSeleccion = RGB(16, 18, 24);
+        t.ok = RGB(16, 160, 106);
+        t.medio = RGB(196, 132, 10);
+        t.mal = RGB(220, 53, 69);
+    }
+
+    // Paleta: un tinte de color en el fondo, los paneles y los bordes
+    const Paleta& pal = PALETAS[paleta >= 0 && paleta < N_PALETAS ? paleta : 0];
+    if (paleta == PALETA_CARBON) {
+        if (oscuro) {
+            t.fondo = RGB(0, 0, 0);
+            t.panel = RGB(13, 13, 15);
+            t.panelAlt = RGB(24, 24, 28);
+            t.borde = RGB(36, 36, 42);
+        } else {
+            t.fondo = RGB(255, 255, 255);
+            t.panel = RGB(255, 255, 255);
+            t.panelAlt = RGB(244, 245, 248);
+            t.borde = RGB(218, 221, 228);
+        }
+    } else if (oscuro ? pal.oscuro > 0 : pal.claro > 0) {
+        double k = oscuro ? pal.oscuro : pal.claro;
+        t.fondo = mezclar(t.fondo, pal.tinte, k * (oscuro ? 0.8 : 1.4));
+        t.panel = mezclar(t.panel, pal.tinte, k * (oscuro ? 1.0 : 0.35));
+        t.panelAlt = mezclar(t.panelAlt, pal.tinte, k * (oscuro ? 1.1 : 1.5));
+        t.borde = mezclar(t.borde, pal.tinte, k * 1.4);
+        t.textoSuave = mezclar(t.textoSuave, pal.tinte, k * 0.8);
+    }
+    if (contraste) {
+        t.textoSuave = mezclar(t.textoSuave, t.texto, 0.45);
+        t.borde = mezclar(t.borde, t.textoSuave, 0.30);
+        t.texto = oscuro ? RGB(255, 255, 255) : RGB(0, 0, 0);
+    }
+
+    // color de acento elegido por el usuario (0 = el del tema)
+    if (acento != 0) {
+        t.acento = acento;
+        t.seleccion = mezclar(t.panel, acento, oscuro ? 0.45 : 0.30);
+    }
+    // Todo lo que se lee, con contraste 4,5 o mas (WCAG AA) sobre la ventana y los paneles, sea cual sea la paleta
+    COLORREF* tintas[] = {&t.textoSuave, &t.ok, &t.medio, &t.mal};
+    for (COLORREF* c : tintas)
+        for (int n = 0; n < 40 && std::min(contrasteEntre(*c, t.panel), contrasteEntre(*c, t.fondo)) < 4.5; ++n) *c = mezclar(*c, t.texto, 0.04);
+    return t;
+}
+
+COLORREF tintaSobre(COLORREF fondo) {
+    // Luminancia relativa (WCAG): por encima de ~0,30 el negro contrasta mas que el blanco
+    auto canal = [](int v) {
+        double x = v / 255.0;
+        return x <= 0.03928 ? x / 12.92 : std::pow((x + 0.055) / 1.055, 2.4);
+    };
+    double l = 0.2126 * canal(GetRValue(fondo)) + 0.7152 * canal(GetGValue(fondo)) + 0.0722 * canal(GetBValue(fondo));
+    return l > 0.30 ? RGB(14, 17, 24) : RGB(255, 255, 255);
+}
+
 void ponerTema(bool oscuro, COLORREF acento, int escala) {
     if (escala < 100) escala = 100;
     if (escala > 150) escala = 150;
@@ -128,69 +228,7 @@ void ponerTema(bool oscuro, COLORREF acento, int escala) {
         g_escala = escala;
         borrarFuentes();
     }
-    g_tema.oscuro = oscuro;
-    // Grises neutros (sin el tinte azul marino de antes) y contrastes suaves entre capas.
-    if (oscuro) {
-        g_tema.fondo = RGB(12, 13, 17);
-        g_tema.panel = RGB(22, 24, 30);
-        g_tema.panelAlt = RGB(32, 35, 43);
-        g_tema.texto = RGB(237, 239, 243);
-        g_tema.textoSuave = RGB(146, 152, 166);
-        g_tema.borde = RGB(42, 45, 55);
-        g_tema.acento = RGB(99, 140, 255);
-        g_tema.seleccion = RGB(42, 58, 102);
-        g_tema.textoSeleccion = RGB(255, 255, 255);
-        g_tema.ok = RGB(52, 211, 153);
-        g_tema.medio = RGB(251, 191, 36);
-        g_tema.mal = RGB(248, 113, 113);
-    } else {
-        g_tema.fondo = RGB(243, 244, 247);
-        g_tema.panel = RGB(255, 255, 255);
-        g_tema.panelAlt = RGB(239, 241, 246);
-        g_tema.texto = RGB(20, 23, 31);
-        g_tema.textoSuave = RGB(98, 105, 120);
-        g_tema.borde = RGB(225, 228, 235);
-        g_tema.acento = RGB(59, 100, 230);
-        g_tema.seleccion = RGB(214, 225, 255);
-        g_tema.textoSeleccion = RGB(16, 18, 24);
-        g_tema.ok = RGB(16, 160, 106);
-        g_tema.medio = RGB(196, 132, 10);
-        g_tema.mal = RGB(220, 53, 69);
-    }
-
-    // Paleta: un tinte de color en el fondo, los paneles y los bordes
-    const Paleta& pal = PALETAS[g_estilo.paleta];
-    if (g_estilo.paleta == PALETA_CARBON) {
-        if (oscuro) {
-            g_tema.fondo = RGB(0, 0, 0);
-            g_tema.panel = RGB(13, 13, 15);
-            g_tema.panelAlt = RGB(24, 24, 28);
-            g_tema.borde = RGB(36, 36, 42);
-        } else {
-            g_tema.fondo = RGB(255, 255, 255);
-            g_tema.panel = RGB(255, 255, 255);
-            g_tema.panelAlt = RGB(244, 245, 248);
-            g_tema.borde = RGB(218, 221, 228);
-        }
-    } else if (oscuro ? pal.oscuro > 0 : pal.claro > 0) {
-        double k = oscuro ? pal.oscuro : pal.claro;
-        g_tema.fondo = mezclar(g_tema.fondo, pal.tinte, k * (oscuro ? 0.8 : 1.4));
-        g_tema.panel = mezclar(g_tema.panel, pal.tinte, k * (oscuro ? 1.0 : 0.35));
-        g_tema.panelAlt = mezclar(g_tema.panelAlt, pal.tinte, k * (oscuro ? 1.1 : 1.5));
-        g_tema.borde = mezclar(g_tema.borde, pal.tinte, k * 1.4);
-        g_tema.textoSuave = mezclar(g_tema.textoSuave, pal.tinte, k * 0.8);
-    }
-    if (g_estilo.contraste) {
-        g_tema.textoSuave = mezclar(g_tema.textoSuave, g_tema.texto, 0.45);
-        g_tema.borde = mezclar(g_tema.borde, g_tema.textoSuave, 0.30);
-        g_tema.texto = oscuro ? RGB(255, 255, 255) : RGB(0, 0, 0);
-    }
-
-    // color de acento elegido por el usuario (0 = el del tema)
-    if (acento != 0) {
-        g_tema.acento = acento;
-        g_tema.seleccion = mezclar(g_tema.panel, acento, oscuro ? 0.45 : 0.30);
-    }
+    g_tema = componerTema(oscuro, acento, g_estilo.paleta, g_estilo.contraste);
 
     if (g_brochaFondo) DeleteObject(g_brochaFondo);
     if (g_brochaPanel) DeleteObject(g_brochaPanel);
@@ -1137,7 +1175,8 @@ void tematizarControlNativo(HWND control, const wchar_t* claseTema) {
 
     typedef HRESULT(WINAPI * FnTema)(HWND, LPCWSTR, LPCWSTR);
     FnTema ponerTemaVentana = (FnTema)(void*)GetProcAddress(ux, "SetWindowTheme");
-    if (ponerTemaVentana) ponerTemaVentana(control, claseTema, NULL);
+    // Con la clase vacia se quita el tema de Windows y mandan los colores propios
+    if (ponerTemaVentana) ponerTemaVentana(control, claseTema, claseTema && !*claseTema ? L"" : NULL);
     FreeLibrary(ux);
 }
 
@@ -1612,6 +1651,162 @@ COLORREF textoAColor(const std::wstring& texto, COLORREF porDefecto) {
     return RGB((int)((rgb >> 16) & 0xFF), (int)((rgb >> 8) & 0xFF), (int)(rgb & 0xFF));
 }
 
+// El selector de fecha de Windows no tiene version oscura: se pinta aqui con los colores del tema. Un clic
+// en cualquier parte abre el calendario; con el teclado funciona como siempre.
+void pintarFecha(HWND h, HDC dc) {
+    const Tema& t = tema();
+    RECT r;
+    GetClientRect(h, &r);
+    const bool foco = GetFocus() == h, conCasilla = (GetWindowLongW(h, GWL_STYLE) & DTS_SHOWNONE) != 0;
+    HBRUSH fondo = CreateSolidBrush(t.panel);
+    HPEN lapiz = CreatePen(PS_SOLID, 1, foco ? t.acento : t.borde);
+    HGDIOBJ bv = SelectObject(dc, fondo), lv = SelectObject(dc, lapiz);
+    Rectangle(dc, r.left, r.top, r.right, r.bottom);
+    SelectObject(dc, bv);
+    SelectObject(dc, lv);
+    DeleteObject(fondo);
+    DeleteObject(lapiz);
+    SYSTEMTIME st;
+    const bool hay = SendMessageW(h, DTM_GETSYSTEMTIME, 0, (LPARAM)&st) == GDT_VALID;
+    const int alto = r.bottom - r.top, cy = (r.top + r.bottom) / 2;
+    int x = r.left + 8;
+    if (conCasilla) {
+        const int lado = 16;
+        HBRUSH b = CreateSolidBrush(hay ? t.acento : t.panel);
+        HPEN l = CreatePen(PS_SOLID, 1, hay ? t.acento : t.textoSuave);
+        bv = SelectObject(dc, b);
+        lv = SelectObject(dc, l);
+        RoundRect(dc, r.left + 7, cy - lado / 2, r.left + 7 + lado, cy + lado / 2, 4, 4);
+        SelectObject(dc, bv);
+        SelectObject(dc, lv);
+        DeleteObject(b);
+        DeleteObject(l);
+        if (hay) {
+            l = CreatePen(PS_SOLID, 2, tintaSobre(t.acento));
+            lv = SelectObject(dc, l);
+            MoveToEx(dc, r.left + 11, cy, NULL);
+            LineTo(dc, r.left + 14, cy + 3);
+            LineTo(dc, r.left + 20, cy - 4);
+            SelectObject(dc, lv);
+            DeleteObject(l);
+        }
+        x = r.left + 32;
+    }
+    std::wstring texto = L"Sin fecha";
+    if (hay) {
+        wchar_t b[96] = L"";
+        GetDateFormatW(MAKELCID(MAKELANGID(LANG_SPANISH, SUBLANG_SPANISH_MODERN), SORT_DEFAULT), 0, &st, L"dddd, d 'de' MMMM 'de' yyyy", b, 96);
+        texto = b;
+    }
+    HGDIOBJ fv = SelectObject(dc, fuenteInterfaz());
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, hay ? t.texto : t.textoSuave);
+    RECT rt = {x, r.top, r.right - alto, r.bottom};
+    DrawTextW(dc, texto.c_str(), -1, &rt, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    SelectObject(dc, fv);
+    dibujarIcono(dc, ICONO_CALENDARIO, r.right - alto / 2, cy, alto * 6 / 10, t.textoSuave);
+}
+
+LRESULT CALLBACK procFecha(HWND h, UINT mensaje, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) {
+    switch (mensaje) {
+        case WM_ERASEBKGND:
+            return 1;
+        case WM_PAINT: {
+            PAINTSTRUCT ps;
+            HDC dc = BeginPaint(h, &ps);
+            pintarFecha(h, dc);
+            EndPaint(h, &ps);
+            return 0;
+        }
+        case WM_PRINTCLIENT:
+            pintarFecha(h, (HDC)wp);
+            return 0;
+        case WM_NCPAINT:
+            return 0;
+        case WM_LBUTTONDOWN: {
+            RECT r;
+            GetClientRect(h, &r);
+            const bool enCasilla = (GetWindowLongW(h, GWL_STYLE) & DTS_SHOWNONE) != 0 && (short)LOWORD(lp) < 30;
+            if (!enCasilla) lp = MAKELPARAM(r.right - 6, (r.top + r.bottom) / 2);  // el boton del calendario
+            break;
+        }
+        case WM_NCDESTROY:
+            RemoveWindowSubclass(h, procFecha, 2);
+            break;
+        default:
+            break;
+    }
+    LRESULT res = DefSubclassProc(h, mensaje, wp, lp);
+    if (mensaje == WM_SETFOCUS || mensaje == WM_KILLFOCUS || mensaje == WM_KEYDOWN || mensaje == WM_CHAR || mensaje == WM_LBUTTONUP ||
+        mensaje == WM_MOUSEMOVE || mensaje == WM_MOUSELEAVE)
+        InvalidateRect(h, NULL, FALSE);
+    return res;
+}
+
+// La lista desplegable, cerrada, igual que los demas campos.
+LRESULT CALLBACK procLista(HWND h, UINT mensaje, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) {
+    if (mensaje == WM_NCDESTROY) RemoveWindowSubclass(h, procLista, 3);
+    if (mensaje == WM_ERASEBKGND) return 1;
+    if (mensaje != WM_PAINT && mensaje != WM_PRINTCLIENT) {
+        LRESULT res = DefSubclassProc(h, mensaje, wp, lp);
+        if (mensaje == WM_SETFOCUS || mensaje == WM_KILLFOCUS || mensaje == CB_SETCURSEL || mensaje == WM_COMMAND || mensaje == WM_KEYDOWN ||
+            mensaje == WM_CHAR || mensaje == WM_MOUSEWHEEL || mensaje == WM_LBUTTONDOWN || mensaje == WM_LBUTTONUP || mensaje == WM_MOUSEMOVE)
+            InvalidateRect(h, NULL, FALSE);
+        return res;
+    }
+    PAINTSTRUCT ps;
+    HDC dc = mensaje == WM_PAINT ? BeginPaint(h, &ps) : (HDC)wp;
+    const Tema& t = tema();
+    RECT r;
+    GetClientRect(h, &r);
+    HBRUSH fondo = CreateSolidBrush(t.panel);
+    HPEN lapiz = CreatePen(PS_SOLID, 1, GetFocus() == h ? t.acento : t.borde);
+    HGDIOBJ bv = SelectObject(dc, fondo), lv = SelectObject(dc, lapiz);
+    Rectangle(dc, r.left, r.top, r.right, r.bottom);
+    const int elegida = (int)SendMessageW(h, CB_GETCURSEL, 0, 0), largo = elegida < 0 ? 0 : (int)SendMessageW(h, CB_GETLBTEXTLEN, elegida, 0);
+    std::vector<wchar_t> b((size_t)std::max(0, largo) + 1, L'\0');
+    if (elegida >= 0) SendMessageW(h, CB_GETLBTEXT, elegida, (LPARAM)b.data());
+    HGDIOBJ fv = SelectObject(dc, fuenteInterfaz());
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, t.texto);
+    const int alto = r.bottom - r.top, cx = r.right - alto / 2, cy = (r.top + r.bottom) / 2;
+    RECT rt = {r.left + 8, r.top, r.right - alto, r.bottom};
+    DrawTextW(dc, b.data(), -1, &rt, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+    HPEN flecha = CreatePen(PS_SOLID, 2, t.textoSuave);
+    SelectObject(dc, flecha);
+    MoveToEx(dc, cx - 5, cy - 2, NULL);
+    LineTo(dc, cx, cy + 3);
+    LineTo(dc, cx + 5, cy - 2);
+    SelectObject(dc, fv);
+    SelectObject(dc, bv);
+    SelectObject(dc, lv);
+    DeleteObject(fondo);
+    DeleteObject(lapiz);
+    DeleteObject(flecha);
+    if (mensaje == WM_PAINT) EndPaint(h, &ps);
+    return 0;
+}
+
+// El calendario que se despliega, con los colores del tema.
+void tematizarCalendario(HWND selector) {
+    HWND mes = (HWND)SendMessageW(selector, DTM_GETMONTHCAL, 0, 0);
+    if (!mes) return;
+    const Tema& t = tema();
+    tematizarControlNativo(mes, L"");
+    SendMessageW(mes, MCM_SETCOLOR, MCSC_BACKGROUND, t.panel);
+    SendMessageW(mes, MCM_SETCOLOR, MCSC_MONTHBK, t.panel);
+    SendMessageW(mes, MCM_SETCOLOR, MCSC_TEXT, t.texto);
+    SendMessageW(mes, MCM_SETCOLOR, MCSC_TITLEBK, t.acento);
+    SendMessageW(mes, MCM_SETCOLOR, MCSC_TITLETEXT, tintaSobre(t.acento));
+    SendMessageW(mes, MCM_SETCOLOR, MCSC_TRAILINGTEXT, t.textoSuave);
+    RECT r;
+    if (!SendMessageW(mes, MCM_GETMINREQRECT, 0, (LPARAM)&r)) return;
+    const int hoy = (int)SendMessageW(mes, MCM_GETMAXTODAYWIDTH, 0, 0), w = std::max((int)r.right, hoy) + 8, alto = r.bottom + 8;
+    HWND caja = GetParent(mes);
+    SetWindowPos(mes, NULL, 0, 0, w, alto, SWP_NOZORDER | SWP_NOMOVE);
+    if (caja) SetWindowPos(caja, NULL, 0, 0, w + 4, alto + 4, SWP_NOZORDER | SWP_NOMOVE | SWP_NOACTIVATE);
+}
+
 bool leerValores(HWND ventana, EstadoFormulario* estado) {
     std::vector<Campo>& campos = *estado->campos;
     for (size_t i = 0; i < campos.size(); ++i) {
@@ -1630,9 +1825,9 @@ bool leerValores(HWND ventana, EstadoFormulario* estado) {
         if (campo.tipo == Campo::Fecha) {
             SYSTEMTIME st;
             ZeroMemory(&st, sizeof(st));
-            if (SendMessageW(control, DTM_GETSYSTEMTIME, 0, (LPARAM)&st) == GDT_VALID) {
-                campo.valor = fechaATexto(st);
-            }
+            LRESULT hay = SendMessageW(control, DTM_GETSYSTEMTIME, 0, (LPARAM)&st);
+            if (hay == GDT_VALID) campo.valor = fechaATexto(st);
+            else if (campo.opcional) campo.valor.clear();
             continue;
         }
 
@@ -1807,6 +2002,14 @@ LRESULT CALLBACK procFormulario(HWND ventana, UINT mensaje, WPARAM wp, LPARAM lp
             return 0;
         }
 
+        case WM_NOTIFY:
+            if (((const NMHDR*)lp)->code == DTN_DROPDOWN) {
+                tematizarCalendario(((const NMHDR*)lp)->hwndFrom);
+                return 0;
+            }
+            break;
+
+        case WM_CTLCOLORLISTBOX:
         case WM_CTLCOLOREDIT: {
             SetTextColor((HDC)wp, tema().texto);
             SetBkColor((HDC)wp, tema().panel);
@@ -2021,7 +2224,8 @@ bool formulario(HWND padre, const std::wstring& titulo, std::vector<Campo>& camp
         switch (campo.tipo) {
             case Campo::Fecha: {
                 control = CreateWindowExW(0, L"SysDateTimePick32", L"",
-                                          WS_CHILD | WS_VISIBLE | WS_TABSTOP | DTS_SHORTDATEFORMAT,
+                                          WS_CHILD | WS_VISIBLE | WS_TABSTOP | DTS_SHORTDATEFORMAT |
+                                              (campo.opcional ? DTS_SHOWNONE : 0),
                                           xControl, y0, anchoControl, alto, ventana,
                                           (HMENU)(INT_PTR)idControl, NULL, NULL);
                 if (control) {
@@ -2029,9 +2233,26 @@ bool formulario(HWND padre, const std::wstring& titulo, std::vector<Campo>& camp
                     SYSTEMTIME st;
                     if (textoAFecha(campo.valor, st)) {
                         SendMessageW(control, DTM_SETSYSTEMTIME, GDT_VALID, (LPARAM)&st);
+                    } else if (campo.opcional) {
+                        SendMessageW(control, DTM_SETSYSTEMTIME, GDT_NONE, 0);
                     }
-                    tematizarControlNativo(control, tema().oscuro ? L"DarkMode_CFD" : L"CFD");
+                    SetWindowSubclass(control, procFecha, 2, 0);
                 }
+                break;
+            }
+            case Campo::Lista: {
+                control = CreateWindowExW(0, L"COMBOBOX", L"",
+                                          WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST,
+                                          xControl, y0, anchoControl, alto * 10, ventana,
+                                          (HMENU)(INT_PTR)idControl, NULL, NULL);
+                int elegida = 0;
+                for (size_t k = 0; k < campo.opciones.size(); ++k) {
+                    SendMessageW(control, CB_ADDSTRING, 0, (LPARAM)campo.opciones[k].c_str());
+                    if (campo.opciones[k] == campo.valor) elegida = (int)k;
+                }
+                SendMessageW(control, CB_SETCURSEL, (WPARAM)elegida, 0);
+                tematizarControlNativo(control, tema().oscuro ? L"DarkMode_CFD" : L"CFD");
+                SetWindowSubclass(control, procLista, 3, 0);
                 break;
             }
             case Campo::Casilla: {

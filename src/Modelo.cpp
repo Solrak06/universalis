@@ -80,6 +80,27 @@ Asignatura* Curso::buscarPorCodigo(const std::string& codigo) {
     return nullptr;
 }
 
+const Asignatura* Curso::buscarPorCodigo(const std::string& codigo) const {
+    for (const auto& a : asignaturas) {
+        if (a.codigo == codigo) return &a;
+    }
+    return nullptr;
+}
+
+int Curso::nuevoId() const {
+    int mayor = 0;
+    for (const auto& t : tareas) mayor = std::max(mayor, t.id);
+    for (const auto& b : bloques) mayor = std::max(mayor, b.id);
+    return mayor + 1;
+}
+
+void Curso::cambiarCodigo(const std::string& viejo, const std::string& nuevo) {
+    if (viejo == nuevo || viejo.empty()) return;
+    for (auto& t : tareas) if (t.asignatura == viejo) t.asignatura = nuevo;
+    for (auto& b : bloques) if (b.asignatura == viejo) b.asignatura = nuevo;
+    for (auto& s : sesiones) if (s.asignatura == viejo) s.asignatura = nuevo;
+}
+
 int Curso::creditosConNota() const {
     int total = 0;
     for (const auto& a : asignaturas) {

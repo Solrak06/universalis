@@ -27,6 +27,7 @@ struct Asignatura {
     std::string cuatrimestre;        // texto libre: "2 curso", "optativa"...
     int cuatri = 1;                  // 1 o 2: bloque en el que se agrupa
     std::string diasClase;           // dias de clase: "LMX", "MJ", "LXV"...
+    std::string horario;             // horas de clase, opcional: "15:00-17:00" o "L 15-17, X 9-11"
     std::string color;               // "#5b9dff" (vacio = color automatico)
     std::string carpetaTemario;      // relativa a la carpeta del programa
     std::string carpetaPracticas;    // relativa a la carpeta del programa
@@ -73,13 +74,75 @@ struct Ajustes {
     bool efectosAmbiente = true;          // efectos visuales de la musica de fondo
 };
 
+// Quien usa el programa. Todo se queda en este equipo: ni cuenta ni contrasena.
+struct Perfil {
+    std::string nombre;
+    std::string carrera;             // "Grado en Ingenieria Informatica"
+    std::string centro;              // universidad o facultad
+    std::string curso;               // "3.º, grupo 3A"
+    std::string meta;                // lo que quiere conseguir este curso, con sus palabras
+    std::string foto;                // relativa a la carpeta del programa ("" = iniciales)
+    std::string color;               // fondo de las iniciales ("" = color de acento)
+    int minutosDia[7] = {120, 120, 120, 120, 120, 120, 0};  // tiempo de estudio disponible, de lunes a domingo
+    int horaEstudio = 17 * 60;       // a partir de que hora (minutos desde medianoche)
+    bool creado() const { return !nombre.empty(); }
+};
+
+// Algo pendiente, con o sin asignatura y con o sin fecha.
+struct Tarea {
+    int id = 0;
+    std::string texto;
+    std::string asignatura;          // codigo ("" = ninguna)
+    Fecha fecha;                     // anio 0 = sin fecha
+    int minutos = 0;                 // cuanto se calcula que lleva (0 = no se sabe)
+    bool importante = false;
+    bool hecha = false;
+    Fecha hechaEl;
+    bool tieneFecha() const { return fecha.anio > 0; }
+};
+
+// Un rato de estudio puesto en la semana.
+struct Bloque {
+    int id = 0;
+    std::string asignatura;          // codigo ("" = otra cosa)
+    std::string que;                 // "Parcial 2", "Repaso"...
+    Fecha dia;
+    int inicio = 17 * 60;            // minutos desde medianoche
+    int minutos = 60;
+    bool hecho = false;
+    bool fijo = false;               // puesto o movido a mano: el reparto automatico no lo toca
+};
+
+// Un rato de estudio que ya ha pasado, medido con el temporizador o apuntado a mano.
+struct Sesion {
+    std::string asignatura;
+    std::string que;
+    Fecha cuando;                    // con hora
+    int minutos = 0;
+};
+
+// Primer y ultimo dia de clase de un cuatrimestre (anio 0 = sin poner: se calcula por meses).
+struct Periodo {
+    Fecha desde, hasta;
+    bool puesto() const { return desde.anio > 0 && hasta.anio > 0; }
+};
+
 struct Curso {
     std::string titulo = "Mi curso";
     bool temaOscuro = true;          // preferencia de la interfaz grafica
     Ajustes ajustes;
+    Perfil perfil;
+    Periodo periodos[2];             // clases del primer y del segundo cuatrimestre
     std::vector<Asignatura> asignaturas;
+    std::vector<Tarea> tareas;
+    std::vector<Bloque> bloques;
+    std::vector<Sesion> sesiones;
 
     Asignatura* buscarPorCodigo(const std::string& codigo);
+    const Asignatura* buscarPorCodigo(const std::string& codigo) const;
+    int nuevoId() const;             // libre entre tareas y bloques
+    // Al cambiar el codigo de una asignatura, sus tareas, bloques y sesiones la siguen.
+    void cambiarCodigo(const std::string& viejo, const std::string& nuevo);
     double mediaExpediente() const;   // media de notas actuales ponderada por creditos
     int creditosConNota() const;
 };

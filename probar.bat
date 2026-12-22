@@ -1,7 +1,7 @@
 @echo off
 REM ============================================================
-REM  Ejecuta las pruebas automaticas del profesor y de sus herramientas de estudio (no necesitan
-REM  Ollama: la IA se simula). Uso: doble clic o "probar.bat".
+REM  Ejecuta las pruebas automaticas del profesor, de sus herramientas y del planificador (no necesitan
+REM  ninguna IA conectada: se simula). Uso: doble clic o "probar.bat".
 REM ============================================================
 cd /d "%~dp0"
 set "PY=%UNIVERSALIS_PYTHON%"
@@ -23,6 +23,11 @@ REM Pruebas de la musica (C++): las compila compilar.bat
 if exist "pruebas\test_musica.exe" (
     "pruebas\test_musica.exe"
     if errorlevel 1 (echo. & echo  Hay pruebas de la musica que fallan. & pause & exit /b 1)
+)
+REM Pruebas del planificador (C++)
+if exist "pruebas\test_plan.exe" (
+    "pruebas\test_plan.exe"
+    if errorlevel 1 (echo. & echo  Hay pruebas del planificador que fallan. & pause & exit /b 1)
 )
 echo. & echo  Todas las pruebas pasan.
 if /i not "%~1"=="auto" pause

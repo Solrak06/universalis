@@ -19,6 +19,7 @@ set(FUENTES_COMUNES
     src/Utilidades.cpp
     src/Calendario.cpp
     src/ExportadorHtml.cpp
+    src/Planificador.cpp
 )
 
 # ---------------------------------------------------------------- consola
@@ -31,21 +32,22 @@ if(WIN32)
     add_executable(gestor_gui WIN32
         ${FUENTES_COMUNES}
         src/GuiMain.cpp
+        src/GuiPanel.cpp
+        src/GuiPanelSemana.cpp
+        src/GuiPanelNotas.cpp
+        src/GuiPanelDatos.cpp
         src/GuiProfesor.cpp
         src/GuiProfesorEstudio.cpp
         src/GuiProfesorHerramientas.cpp
         src/GuiAjustes.cpp
-        src/GuiAgenda.cpp
         src/GuiProfesorEnfoque.cpp
         src/GuiProfesorComandos.cpp
         src/GuiProfesorTemario.cpp
         src/GuiProfesorAmbiente.cpp
-        src/GuiNav.cpp
         src/Spotify.cpp
         src/Musica.cpp
         src/ProfesorMotor.cpp
         src/GuiUtil.cpp
-        src/GuiCalendario.cpp
         gestor.rc
     )
     target_include_directories(gestor_gui PRIVATE include)

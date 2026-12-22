@@ -46,7 +46,7 @@ COLORREF mezcla(COLORREF a, COLORREF b, double t) { return gui::mezclar(a, b, t)
 void caminoRedondeado(Gdiplus::GraphicsPath& p, const RECT& r, int radio) {
     radio = gui::radioEstilo(radio);
     float x = (float)r.left, y = (float)r.top, w = (float)(r.right - r.left), h = (float)(r.bottom - r.top);
-    float d = (float)std::min<int>(radio * 2, (int)std::min(w, h));
+    float d = (float)std::min<int>(radio * 2, (int)std::min(w, h) - 1);  // el trazo acaba un pixel antes del borde
     if (d <= 1) {
         p.AddRectangle(Gdiplus::RectF(x, y, w, h));
         return;
@@ -251,7 +251,7 @@ void boton(Estado* s, HDC dc, RECT r, const std::wstring& t, int accion, int dat
         case PRIMARIO:
             fondo = h ? mezcla(tm.acento, RGB(255, 255, 255), 0.12) : tm.acento;
             borde = fondo;
-            tinta = RGB(255, 255, 255);
+            tinta = gui::tintaSobre(fondo);
             break;
         case PELIGRO:
             fondo = h ? mezcla(tm.panel, tm.mal, 0.22) : mezcla(tm.panel, tm.mal, 0.10);
@@ -339,8 +339,8 @@ void casilla(Estado* s, HDC dc, RECT r, bool marcada) {
     redondeado(dc, r, E(s, 5), marcada ? tm.acento : tm.panel, marcada ? tm.acento : tm.borde, 2);
     if (marcada) {
         float x = (float)r.left, y = (float)r.top, w = (float)(r.right - r.left);
-        linea(dc, x + w * 0.24f, y + w * 0.52f, x + w * 0.43f, y + w * 0.70f, RGB(255, 255, 255), (float)E(s, 2));
-        linea(dc, x + w * 0.43f, y + w * 0.70f, x + w * 0.76f, y + w * 0.32f, RGB(255, 255, 255), (float)E(s, 2));
+        linea(dc, x + w * 0.24f, y + w * 0.52f, x + w * 0.43f, y + w * 0.70f, gui::tintaSobre(tm.acento), (float)E(s, 2));
+        linea(dc, x + w * 0.43f, y + w * 0.70f, x + w * 0.76f, y + w * 0.32f, gui::tintaSobre(tm.acento), (float)E(s, 2));
     }
 }
 
@@ -2957,7 +2957,7 @@ void pintarTitulo(Estado* s, HDC dc, RECT barraTitulo) {
     x = atras.right + E(s, 8);
     // Logotipo y titulo
     redondeado(dc, rect(x, (h - E(s, 28)) / 2, E(s, 28), E(s, 28)), E(s, 8), tm.acento);
-    texto(dc, s->f.negrita, RGB(255, 255, 255), L"U", rect(x, (h - E(s, 28)) / 2, E(s, 28), E(s, 28)),
+    texto(dc, s->f.negrita, gui::tintaSobre(tm.acento), L"U", rect(x, (h - E(s, 28)) / 2, E(s, 28), E(s, 28)),
           DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     x += E(s, 38);
     int finTitulo = std::max(x + E(s, 120), (int)barraTitulo.left + anchoLateral(s));
@@ -4428,7 +4428,11 @@ void abrir(HWND padre, const Asignatura& asignatura, const std::vector<Asignatur
                                  &estado);
         if (w) {
             if (padre) EnableWindow(padre, FALSE);
-            ShowWindow(w, SW_SHOWMAXIMIZED);  // se abre a pantalla completa de trabajo
+            // En el mismo sitio y del mismo tamano que la ventana principal: parece la misma.
+            WINDOWPLACEMENT sitio;
+            sitio.length = sizeof(sitio);
+            if (padre && GetWindowPlacement(padre, &sitio) && sitio.showCmd != SW_SHOWMINIMIZED) SetWindowPlacement(w, &sitio);
+            else ShowWindow(w, SW_SHOWMAXIMIZED);
             MSG m;
             while (IsWindow(w) && GetMessageW(&m, NULL, 0, 0) > 0) {
                 TranslateMessage(&m);

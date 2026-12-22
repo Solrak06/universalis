@@ -73,17 +73,20 @@
         <Unit filename="include/GuiAjustes.hpp" />
         <Unit filename="include/Musica.hpp" />
         <Unit filename="src/GuiAjustes.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
-        <Unit filename="src/GuiAgenda.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
         <Unit filename="src/GuiProfesorEnfoque.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
         <Unit filename="src/GuiProfesorComandos.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
         <Unit filename="src/GuiProfesorTemario.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
         <Unit filename="src/GuiProfesorAmbiente.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
-        <Unit filename="src/GuiNav.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
+        <Unit filename="src/GuiPanel.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
+        <Unit filename="src/GuiPanelSemana.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
+        <Unit filename="src/GuiPanelNotas.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
+        <Unit filename="src/GuiPanelDatos.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
         <Unit filename="src/Spotify.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
         <Unit filename="src/Musica.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
         <Unit filename="include/ProfesorMotor.hpp" />
         <Unit filename="src/ProfesorMotor.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
-		<Unit filename="include/GuiCalendario.hpp" />
+		<Unit filename="include/PanelUi.hpp" />
+		<Unit filename="include/Planificador.hpp" />
 		<Unit filename="include/Json.hpp" />
 		<Unit filename="include/Modelo.hpp" />
 		<Unit filename="include/Rutas.hpp" />
@@ -106,6 +109,9 @@
 		<Unit filename="src/Modelo.cpp">
 			<Option compilerVar="CPP" />
 		</Unit>
+		<Unit filename="src/Planificador.cpp">
+			<Option compilerVar="CPP" />
+		</Unit>
 		<Unit filename="src/Rutas.cpp">
 			<Option compilerVar="CPP" />
 		</Unit>
@@ -121,10 +127,6 @@
 			<Option target="Interfaz grafica" />
 		</Unit>
 		<Unit filename="src/GuiUtil.cpp">
-			<Option compilerVar="CPP" />
-			<Option target="Interfaz grafica" />
-		</Unit>
-		<Unit filename="src/GuiCalendario.cpp">
 			<Option compilerVar="CPP" />
 			<Option target="Interfaz grafica" />
 		</Unit>

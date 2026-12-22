@@ -53,6 +53,24 @@ CREATE TABLE IF NOT EXISTS memoria(asignatura TEXT, clave TEXT, valor TEXT, mome
 CREATE TABLE IF NOT EXISTS estudio(asignatura TEXT, momento REAL, minutos INTEGER, tipo TEXT DEFAULT 'pomodoro');
 '''
 
+# Lo hecho cada día en una asignatura: minutos de concentración, preguntas, aciertos y tarjetas.
+SQL_DIAS = '''SELECT dia, SUM(m) m, SUM(r) r, SUM(b) b, SUM(t) t FROM (
+    SELECT date(momento, 'unixepoch', 'localtime') dia, SUM(minutos) m, 0 r, 0 b, 0 t
+    FROM estudio WHERE asignatura=:a GROUP BY dia
+  UNION ALL
+    SELECT date(r.momento, 'unixepoch', 'localtime') dia, 0, COUNT(*), SUM(r.correcta), 0
+    FROM respuestas r JOIN preguntas p ON p.id = r.pregunta WHERE p.asignatura=:a GROUP BY dia
+  UNION ALL
+    SELECT date(momento, 'unixepoch', 'localtime') dia, 0, 0, 0, COUNT(*)
+    FROM repasos WHERE asignatura=:a GROUP BY dia)
+GROUP BY dia ORDER BY dia'''
+
+
+def dias_de_estudio(db, asignatura):
+    """[['AAAA-MM-DD', minutos, respuestas, aciertos, tarjetas], ...] de una asignatura."""
+    return [[f[0]] + [int(v or 0) for v in f[1:5]] for f in db.execute(SQL_DIAS, {'a': asignatura})]
+
+
 # Caja de Leitner -> días hasta volver a preguntar.
 REPASO_DIAS = [0, 1, 3, 7, 16, 35]
 
@@ -249,6 +267,10 @@ class Banco:
                 FROM respuestas r JOIN preguntas p ON p.id = r.pregunta
                 WHERE p.asignatura=? GROUP BY p.ruta ORDER BY p.ruta''', (asignatura,)).fetchall()
         return [{'ruta': f['ruta'], 'total': f['total'], 'aciertos': f['bien'] or 0} for f in filas]
+
+    def dias(self, asignatura):
+        with self.transaccion() as db:
+            return dias_de_estudio(db, asignatura)
 
     def totales(self, asignatura):
         with self.transaccion() as db:
