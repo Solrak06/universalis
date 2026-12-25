@@ -2,10 +2,10 @@
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
   <assemblyIdentity
       type="win32"
-      name="GestorAsignaturas"
+      name="Universalis"
       version="1.0.0.0"
       processorArchitecture="*"/>
-  <description>Gestor de Asignaturas</description>
+  <description>Universalis</description>
   <dependency>
     <dependentAssembly>
       <assemblyIdentity

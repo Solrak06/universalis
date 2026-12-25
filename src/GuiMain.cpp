@@ -6,7 +6,9 @@
 #include "GuiProfesor.hpp"
 #include "PanelUi.hpp"
 #include <commdlg.h>
+#include <objbase.h>
 #include <shellapi.h>
+#include <shlobj.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -19,7 +21,9 @@
 #include <vector>
 
 #include "Almacen.hpp"
+#include "Expediente.hpp"
 #include "ExportadorHtml.hpp"
+#include "Ics.hpp"
 #include "Modelo.hpp"
 #include "Planificador.hpp"
 #include "Historial.hpp"
@@ -34,6 +38,7 @@ Almacen* g_almacen = NULL;
 HWND g_principal = NULL;
 
 void guardar() {
+    if (!panel::estado().capturaEn.empty()) return;  // las capturas de prueba no tocan los datos
     if (g_almacen && !g_almacen->guardar(g_curso))
         gui::avisarError(g_principal, L"No se pudieron guardar los datos:\n" + gui::aW(g_almacen->ultimoError()));
 }
@@ -60,7 +65,7 @@ gui::Campo campoAsignatura(const std::string& codigo, const wchar_t* ninguna) {
     gui::Campo c(L"Asignatura", L"", gui::Campo::Lista);
     if (ninguna) c.opciones.push_back(ninguna);
     for (const Asignatura& a : g_curso.asignaturas) {
-        c.opciones.push_back(gui::aW(a.codigo + "  " + a.nombre));
+        c.opciones.push_back(gui::aW(a.codigo));
         if (!codigo.empty() && a.codigo == codigo) c.valor = c.opciones.back();
     }
     if (c.valor.empty() && !c.opciones.empty()) c.valor = c.opciones[0];
@@ -82,6 +87,7 @@ const int DURACIONES[] = {15, 30, 45, 60, 75, 90, 105, 120, 150, 180, 240, 300};
 
 gui::Campo campoDuracion(const wchar_t* nombre, int minutos, const wchar_t* ninguna) {
     gui::Campo c(nombre, L"", gui::Campo::Lista);
+    c.corto = true;
     if (ninguna) c.opciones.push_back(ninguna);
     bool puesta = minutos <= 0;
     for (int d : DURACIONES) {
@@ -105,6 +111,7 @@ int duracionElegida(const gui::Campo& c, int antes) {
 
 gui::Campo campoHora(const wchar_t* nombre, int minutos) {
     gui::Campo c(nombre, gui::aW(plan::hora(minutos)), gui::Campo::Lista);
+    c.corto = true;
     for (int m = 6 * 60; m < 24 * 60; m += 15) {
         if (minutos > m - 15 && minutos < m) c.opciones.push_back(gui::aW(plan::hora(minutos)));
         c.opciones.push_back(gui::aW(plan::hora(m)));
@@ -143,52 +150,54 @@ void moverHistorial(bool atras) {
 // --------------------------------------------------------- formularios
 bool pedirDatosAsignatura(const std::wstring& titulo, Asignatura& a, std::size_t indiceColor) {
     const bool nueva = a.codigo.empty() && a.nombre.empty();
+    enum { NOMBRE, CODIGO, CREDITOS, PROFESOR, CORREO, DIAS, HORARIO, AULA, GRUPO, PAGINA, CUATRI, COLOR };
     std::vector<gui::Campo> campos;
-    campos.push_back(gui::Campo(L"Código", gui::aW(a.codigo)));
-    gui::pistaDelUltimo(campos, L"Ej.: SOA", L"Abreviatura corta para reconocerla");
+    const auto corto = [&](const wchar_t* nombre, const std::string& valor, const wchar_t* ejemplo, const wchar_t* ayuda = L"") {
+        campos.push_back(gui::Campo(nombre, gui::aW(valor)));
+        campos.back().corto = true;
+        gui::pistaDelUltimo(campos, ejemplo, ayuda);
+    };
     campos.push_back(gui::Campo(L"Nombre", gui::aW(a.nombre)));
     gui::pistaDelUltimo(campos, L"Ej.: Sistemas Operativos Avanzados");
-    campos.push_back(gui::Campo(L"Profesor", gui::aW(a.profesor)));
-    gui::pistaDelUltimo(campos, L"Opcional");
+    corto(L"Código", a.codigo, L"Ej.: SOA");
     campos.push_back(gui::Campo(L"Créditos ECTS", std::to_wstring(a.creditos), gui::Campo::Numero, 1, 60));
-    gui::pistaDelUltimo(campos, L"Ej.: 6", L"Pesan en la media del expediente");
-    campos.push_back(gui::Campo(L"Curso y grupo", gui::aW(a.cuatrimestre)));
-    gui::pistaDelUltimo(campos, L"Ej.: 3.º curso, grupo A");
+    corto(L"Quién la da", a.profesor, L"Opcional");
+    corto(L"Su correo", a.correo, L"Opcional");
+    corto(L"Días de clase", a.diasClase, L"Ej.: L X", L"L M X J V, separados por espacios");
+    corto(L"Horario", a.horario, L"Ej.: 15:00-17:00", L"Si cambia según el día: L 15-17, X 9-11");
+    corto(L"Aula", a.aula, L"Opcional");
+    corto(L"Curso y grupo", a.cuatrimestre, L"Ej.: 3.º, grupo A");
+    corto(L"Su página", a.enlace, L"Ej.: su Moodle");
     campos.push_back(gui::Campo(L"Cuatrimestre", a.cuatri == 2 ? L"Segundo" : L"Primero", gui::Campo::Lista));
     campos.back().opciones = {L"Primero", L"Segundo"};
-    campos.push_back(gui::Campo(L"Días de clase", gui::aW(a.diasClase)));
-    gui::pistaDelUltimo(campos, L"Ej.: L X  (lunes y miércoles)", L"L M X J V, separados por espacios");
-    campos.push_back(gui::Campo(L"Horario", gui::aW(a.horario)));
-    gui::pistaDelUltimo(campos, L"Ej.: 15:00-17:00  o  L 15-17, X 9-11", L"Opcional: así ocupa su hueco en la semana");
+    campos.back().corto = true;
     campos.push_back(gui::Campo(L"Color", gui::aW(a.color.empty() ? colorDePaleta(indiceColor) : a.color), gui::Campo::Color));
-    gui::pistaDelUltimo(campos, L"", L"Para reconocerla en listas y gráficas");
 
     for (;;) {
-        if (!gui::formulario(g_principal, titulo, campos,
-                             nueva ? L"Solo hacen falta el código o el nombre; lo demás puedes rellenarlo luego."
-                                   : L"Cambia lo que necesites: sus pruebas y notas no se tocan.",
-                             gui::ICONO_LIBRO))
-            return false;
-        const std::string codigo = gui::aUtf8(campos[0].valor), nombre = gui::aUtf8(campos[1].valor);
+        if (!gui::formulario(g_principal, titulo, campos, nueva ? L"Con el nombre basta. Lo demás puedes rellenarlo luego." : L"", gui::ICONO_LIBRO)) return false;
+        const std::string codigo = gui::aUtf8(campos[CODIGO].valor), nombre = gui::aUtf8(campos[NOMBRE].valor);
         if (codigo.empty() && nombre.empty()) {
-            gui::avisarError(g_principal, L"Necesitas al menos un código o un nombre.");
+            campos[NOMBRE].mal = L"Hace falta el nombre o el código";
             continue;
         }
-        const std::string dias = normalizarDiasClase(gui::aUtf8(campos[6].valor)), horario = gui::aUtf8(campos[7].valor);
+        const std::string dias = normalizarDiasClase(gui::aUtf8(campos[DIAS].valor)), horario = gui::aUtf8(campos[HORARIO].valor);
         std::vector<plan::Tramo> tramos;
         if (!horario.empty() && !plan::leerHorario(horario, dias, tramos)) {
-            gui::avisarError(g_principal, L"No entiendo el horario. Escríbelo como «15:00-17:00» si es igual todos los días, o como «L 15-17, X 9-11» si cambia.");
+            campos[HORARIO].mal = L"No se entiende. Prueba con 15:00-17:00, o con L 15-17, X 9-11";
             continue;
         }
         a.codigo = codigo.empty() ? nombre : codigo;
         a.nombre = nombre.empty() ? codigo : nombre;
-        a.profesor = gui::aUtf8(campos[2].valor);
-        a.creditos = (int)numero(campos[3].valor);
-        a.cuatrimestre = gui::aUtf8(campos[4].valor);
-        a.cuatri = campos[5].valor == L"Segundo" ? 2 : 1;
+        a.profesor = gui::aUtf8(campos[PROFESOR].valor);
+        a.creditos = (int)numero(campos[CREDITOS].valor);
+        a.cuatrimestre = gui::aUtf8(campos[GRUPO].valor);
+        a.cuatri = campos[CUATRI].valor == L"Segundo" ? 2 : 1;
         a.diasClase = dias;
         a.horario = horario;
-        a.color = gui::aUtf8(campos[8].valor);
+        a.aula = gui::aUtf8(campos[AULA].valor);
+        a.correo = gui::aUtf8(campos[CORREO].valor);
+        a.enlace = gui::aUtf8(campos[PAGINA].valor);
+        a.color = gui::aUtf8(campos[COLOR].valor);
         return true;
     }
 }
@@ -219,7 +228,7 @@ bool pedirDatosExamen(const std::wstring& titulo, Examen& e, int& asignatura, bo
     gui::pistaDelUltimo(campos, L"Ej.: temas 1 a 4, con apuntes");
     campos.push_back(gui::Campo(L"Nota (0-10)", e.calificado ? panel::num(e.nota) : L"", gui::Campo::Numero, 0, 10));
     campos.back().opcional = true;
-    gui::pistaDelUltimo(campos, L"Vacía si aún no la sabes", L"Bórrala para dejar la prueba sin nota");
+    gui::pistaDelUltimo(campos, L"Vacía si aún no la sabes", L"");
 
     std::wstring sub = L"Un examen, práctica o entrega. Cuenta para la nota y para el plan de la semana.";
     if (esNuevo && !elegir) {
@@ -245,12 +254,6 @@ bool pedirDatosExamen(const std::wstring& titulo, Examen& e, int& asignatura, bo
 
 void abrirCarpetaPrograma(HWND ventana) {
     gui::abrirEnSistema(ventana, gui::aW(rutas::directorioDelEjecutable()));
-}
-
-void abrirCarpetaAsignaturas(HWND ventana) {
-    std::string ruta = rutas::unir(rutas::directorioDelEjecutable(), "Asignaturas");
-    rutas::crearDirectorios(ruta);
-    gui::abrirEnSistema(ventana, gui::aW(ruta));
 }
 
 void abrirCarpetaDatos(HWND ventana) {
@@ -280,259 +283,8 @@ void hacerCopiaDeSeguridad(HWND ventana) {
     }
     copia << origen.rdbuf();
     copia.close();
-    gui::avisar(ventana, L"Copia guardada en:\n" + gui::aW(rutas::absoluta(destino)));
-}
-
-
-void mostrarAtajos(HWND ventana) {
-    gui::avisar(ventana,
-                L"Atajos de teclado\r\n\r\n"
-                L"Ctrl + 1 a 7   Hoy, Semana, Tareas, Calendario…\r\n"
-                L"Ctrl + F     Buscar o ir a cualquier sitio\r\n"
-                L"Ctrl + K     Escribir una tarea\r\n"
-                L"Ctrl + Z     Deshacer (Ctrl + Y, rehacer)\r\n"
-                L"Ctrl + N     Nueva asignatura\r\n"
-                L"Ctrl + P     Nueva prueba\r\n"
-                L"F2               Editar la asignatura abierta\r\n"
-                L"Ctrl + D     Duplicar la asignatura abierta\r\n"
-                L"Ctrl + E     Informe del curso\r\n"
-                L"Ctrl + T     Tema claro / oscuro\r\n"
-                L"Ctrl y + o −   Letra más grande o más pequeña (Ctrl + 0, normal)\r\n"
-                L"Ctrl + S     Guardar ahora\r\n"
-                L"Tab e Intro  Moverse y pulsar sin ratón\r\n"
-                L"Espacio      Pausar o seguir el reloj de estudio\r\n"
-                L"F1               Guía rápida\r\n"
-                L"F5               Recargar la vista\r\n\r\n"
-                L"En el Profesor  (F1 los enseña todos)\r\n\r\n"
-                L"Ctrl + K     Paleta de comandos: ir a cualquier sitio\r\n"
-                L"F9               Modo enfoque (sin distracciones)\r\n"
-                L"F11             Pantalla completa\r\n"
-                L"Ctrl + M     Música sí / no\r\n"
-                L"Ctrl + F     Buscar en los apuntes");
-}
-
-// ------------------------------------------------------------- guia rapida
-// Ventana dibujada que explica el programa en cuatro pasos. Se abre con F1 o desde «Primeros pasos»,
-// que es lo que ve quien empieza.
-
-const wchar_t* kClaseGuia = L"UniversalisGuia";
-bool g_guiaEncima = false;
-
-struct PasoGuia {
-    const wchar_t* dibujo;
-    gui::Icono reserva;
-    COLORREF color;
-    const wchar_t* titulo;
-    const wchar_t* texto;
-};
-
-const PasoGuia* pasosGuia(int& n) {
-    static const PasoGuia pasos[] = {
-        {L"asignaturas", gui::ICONO_LIBRO, RGB(96, 165, 250), L"Tus asignaturas y sus pruebas",
-         L"En «Asignaturas», crea cada una y añade exámenes, prácticas y entregas con su fecha y cuánto pesan. "
-         L"Universalis calcula lo que llevas y la nota que necesitas."},
-        {L"calendario", gui::ICONO_CALENDARIO, RGB(251, 146, 60), L"Tu semana de estudio",
-         L"Di en tu perfil cuánto tiempo tienes cada día y pulsa «Repartir la semana». Los bloques se arrastran, "
-         L"y en «Hoy» ves qué toca con un botón para empezar."},
-        {L"notas", gui::ICONO_NOTAS, RGB(45, 212, 191), L"Tareas en una línea",
-         L"Escribe «memoria de CU el viernes 2h» y la tarea queda con su asignatura, su fecha y su duración. "
-         L"Con Ctrl+K escribes una desde cualquier pantalla."},
-        {L"estudiar", gui::ICONO_BIRRETE, RGB(167, 139, 250), L"Estudiar con el Profesor",
-         L"Prepara tests, tarjetas y resúmenes con los apuntes de la carpeta Temario de cada asignatura. Lo que "
-         L"estudies ahí también cuenta en tus estadísticas."},
-    };
-    n = (int)(sizeof(pasos) / sizeof(pasos[0]));
-    return pasos;
-}
-
-RECT botonGuia(HWND h) {
-    RECT c;
-    GetClientRect(h, &c);
-    const auto s = gui::escalar;
-    RECT r = {c.right - s(28) - s(150), c.bottom - s(24) - s(42), c.right - s(28), c.bottom - s(24)};
-    return r;
-}
-
-void pintarGuia(HWND h, HDC destino) {
-    RECT c;
-    GetClientRect(h, &c);
-    HDC dc = CreateCompatibleDC(destino);
-    HBITMAP lienzo = CreateCompatibleBitmap(destino, c.right, c.bottom);
-    HGDIOBJ viejo = SelectObject(dc, lienzo);
-    const gui::Tema& t = gui::tema();
-    const auto s = gui::escalar;
-    FillRect(dc, &c, gui::brochaFondo());
-    SetBkMode(dc, TRANSPARENT);
-    accesible::empezar(h);
-    auto decir = [&](const wchar_t* q, RECT donde, UINT formato) {
-        accesible::texto(donde, q);
-        DrawTextW(dc, q, -1, &donde, formato);
-    };
-
-    // Cabecera
-    RECT cab = {0, 0, c.right, s(112)};
-    HBRUSH b = CreateSolidBrush(gui::mezclar(t.fondo, t.acento, t.oscuro ? 0.10 : 0.06));
-    FillRect(dc, &cab, b);
-    DeleteObject(b);
-    RECT icono = {s(28), s(24), s(28) + s(64), s(24) + s(64)};
-    gui::panelRedondeado(dc, icono, gui::mezclar(t.panel, t.acento, 0.18), gui::mezclar(t.panel, t.acento, 0.35), s(18));
-    InflateRect(&icono, -s(10), -s(10));
-    gui::decoracion(dc, L"bienvenida", icono, t.acento, 255, gui::ICONO_BIRRETE);
-    HGDIOBJ fv = SelectObject(dc, gui::fuenteTitulo());
-    SetTextColor(dc, t.texto);
-    RECT r = {s(112), s(28), c.right - s(28), s(60)};
-    decir(L"Cómo funciona Universalis", r, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-    SelectObject(dc, gui::fuenteInterfaz());
-    SetTextColor(dc, t.textoSuave);
-    r.top = s(60);
-    r.bottom = s(86);
-    decir(L"Lo principal, en cuatro pasos.", r, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-
-    // Pasos
-    int n = 0;
-    const PasoGuia* pasos = pasosGuia(n);
-    int y = s(134);
-    const int lado = s(48);
-    for (int i = 0; i < n; ++i) {
-        RECT cuadro = {s(28), y, s(28) + lado, y + lado};
-        COLORREF fondo = gui::mezclar(t.fondo, pasos[i].color, t.oscuro ? 0.20 : 0.14);
-        gui::panelRedondeado(dc, cuadro, fondo, fondo, s(14));
-        InflateRect(&cuadro, -s(11), -s(11));
-        gui::decoracion(dc, pasos[i].dibujo, cuadro, pasos[i].color, 255, pasos[i].reserva);
-        RECT rt = {s(28) + lado + s(18), y - s(2), c.right - s(28), y + s(22)};
-        SelectObject(dc, gui::fuenteNegrita());
-        SetTextColor(dc, t.texto);
-        decir(pasos[i].titulo, rt, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-        rt.top = rt.bottom + s(2);
-        rt.bottom = rt.top + s(48);
-        SelectObject(dc, gui::fuenteInterfaz());
-        SetTextColor(dc, t.textoSuave);
-        decir(pasos[i].texto, rt, DT_LEFT | DT_WORDBREAK | DT_END_ELLIPSIS);
-        y += s(84);
-    }
-
-    // Pie: atajos y boton
-    HPEN lapiz = CreatePen(PS_SOLID, 1, t.borde);
-    HGDIOBJ lv = SelectObject(dc, lapiz);
-    MoveToEx(dc, s(28), c.bottom - s(90), NULL);
-    LineTo(dc, c.right - s(28), c.bottom - s(90));
-    SelectObject(dc, lv);
-    DeleteObject(lapiz);
-    RECT boton = botonGuia(h);
-    RECT atajos = {s(28), boton.top, boton.left - s(16), boton.bottom};
-    SetTextColor(dc, t.textoSuave);
-    decir(L"Ctrl+F busca cualquier cosa. Ctrl+Z deshace lo último. F1 abre esta guía.", atajos, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-    COLORREF fb = g_guiaEncima ? gui::mezclar(t.acento, RGB(255, 255, 255), 0.12) : t.acento;
-    gui::panelRedondeado(dc, boton, fb, fb, s(12));
-    SelectObject(dc, gui::fuenteNegrita());
-    SetTextColor(dc, gui::tintaSobre(fb));
-    decir(L"Entendido", boton, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-    accesible::zona(boton, 1, 0, true);
-
-    HPEN marco = CreatePen(PS_SOLID, 1, gui::mezclar(t.borde, t.acento, 0.3));
-    lv = SelectObject(dc, marco);
-    HGDIOBJ bv = SelectObject(dc, GetStockObject(NULL_BRUSH));
-    Rectangle(dc, 0, 0, c.right, c.bottom);
-    SelectObject(dc, bv);
-    SelectObject(dc, lv);
-    DeleteObject(marco);
-
-    SelectObject(dc, fv);
-    BitBlt(destino, 0, 0, c.right, c.bottom, dc, 0, 0, SRCCOPY);
-    SelectObject(dc, viejo);
-    DeleteObject(lienzo);
-    DeleteDC(dc);
-    accesible::acabar(h);
-}
-
-LRESULT CALLBACK procGuia(HWND h, UINT mensaje, WPARAM wp, LPARAM lp) {
-    LRESULT respuesta = 0;
-    if (accesible::mensaje(h, mensaje, wp, lp, respuesta)) return respuesta;
-    switch (mensaje) {
-        case accesible::WM_PULSAR:
-            DestroyWindow(h);
-            return 0;
-        case WM_ERASEBKGND:
-            return 1;
-        case WM_PAINT: {
-            PAINTSTRUCT ps;
-            HDC dc = BeginPaint(h, &ps);
-            pintarGuia(h, dc);
-            EndPaint(h, &ps);
-            return 0;
-        }
-        case WM_NCHITTEST: {  // se arrastra desde la cabecera
-            POINT pt = {(short)LOWORD(lp), (short)HIWORD(lp)};
-            ScreenToClient(h, &pt);
-            return pt.y < gui::escalar(112) ? HTCAPTION : HTCLIENT;
-        }
-        case WM_MOUSEMOVE: {
-            POINT pt = {(short)LOWORD(lp), (short)HIWORD(lp)};
-            RECT b = botonGuia(h);
-            bool encima = PtInRect(&b, pt) != 0;
-            if (encima != g_guiaEncima) {
-                g_guiaEncima = encima;
-                InvalidateRect(h, &b, FALSE);
-                TRACKMOUSEEVENT te = {sizeof(te), TME_LEAVE, h, 0};
-                TrackMouseEvent(&te);
-            }
-            SetCursor(LoadCursorW(NULL, encima ? IDC_HAND : IDC_ARROW));
-            return 0;
-        }
-        case WM_MOUSELEAVE:
-            g_guiaEncima = false;
-            InvalidateRect(h, NULL, FALSE);
-            return 0;
-        case WM_LBUTTONUP: {
-            POINT pt = {(short)LOWORD(lp), (short)HIWORD(lp)};
-            RECT b = botonGuia(h);
-            if (PtInRect(&b, pt)) DestroyWindow(h);
-            return 0;
-        }
-        case WM_KEYDOWN:
-            if (wp == VK_ESCAPE || wp == VK_RETURN || wp == VK_SPACE) DestroyWindow(h);
-            return 0;
-        default:
-            break;
-    }
-    return DefWindowProcW(h, mensaje, wp, lp);
-}
-
-void abrirGuia(HWND padre) {
-    static bool registrada = false;
-    if (!registrada) {
-        WNDCLASSEXW clase;
-        ZeroMemory(&clase, sizeof(clase));
-        clase.cbSize = sizeof(clase);
-        clase.style = CS_DROPSHADOW;
-        clase.lpfnWndProc = procGuia;
-        clase.hInstance = GetModuleHandleW(NULL);
-        clase.hCursor = LoadCursorW(NULL, IDC_ARROW);
-        clase.lpszClassName = kClaseGuia;
-        registrada = RegisterClassExW(&clase) != 0;
-    }
-    const int ancho = gui::escalar(760), alto = gui::escalar(668);
-    RECT rp;
-    GetWindowRect(padre, &rp);
-    int x = rp.left + ((rp.right - rp.left) - ancho) / 2;
-    int y = rp.top + ((rp.bottom - rp.top) - alto) / 2;
-    if (y < rp.top) y = rp.top;
-    g_guiaEncima = false;
-    HWND h = CreateWindowExW(0, kClaseGuia, L"Guía rápida", WS_POPUP, x, y, ancho, alto, padre,
-                             NULL, GetModuleHandleW(NULL), NULL);
-    if (!h) return;
-    EnableWindow(padre, FALSE);
-    ShowWindow(h, SW_SHOW);
-    SetFocus(h);
-    UpdateWindow(h);
-    accesible::foco(h, 1, 0);
-    MSG msg;
-    while (IsWindow(h) && GetMessageW(&msg, NULL, 0, 0) > 0) {
-        TranslateMessage(&msg);
-        DispatchMessageW(&msg);
-    }
-    EnableWindow(padre, TRUE);
-    SetForegroundWindow(padre);
+    panel::avisar(L"Copia guardada en datos\\copias");
+    (void)ventana;
 }
 
 
@@ -601,66 +353,88 @@ void leerActividadDelProfesor() {
     std::thread([proceso, ventana]() {
         WaitForSingleObject(proceso, 30000);
         CloseHandle(proceso);
-        PostMessageW(ventana, WM_COMMAND, 97, 0);
+        PostMessageW(ventana, panel::WM_RESUMEN, 0, 0);
     }).detach();
 }
 
 // ------------------------------------------------- posicion de la ventana
 std::string ficheroVentana() { return rutas::unir(rutas::directorioDelEjecutable(), "datos/ventana.txt"); }
 
-void recordarVentana(HWND w) {
-    WINDOWPLACEMENT p;
-    p.length = sizeof(p);
-    if (!GetWindowPlacement(w, &p)) return;
-    std::ofstream f(ficheroVentana().c_str());
-    const RECT& r = p.rcNormalPosition;
-    f << r.left << " " << r.top << " " << r.right << " " << r.bottom << " " << (p.showCmd == SW_SHOWMAXIMIZED || (p.flags & WPF_RESTORETOMAXIMIZED) ? 1 : 0) << "\n";
-}
-
-bool ventanaRecordada(RECT& r, bool& maximizada) {
+bool ventanaRecordada(WINDOWPLACEMENT& p) {
     std::ifstream f(ficheroVentana().c_str());
+    RECT r = RECT();
     int m = 0;
     if (!(f >> r.left >> r.top >> r.right >> r.bottom >> m)) return false;
-    maximizada = m != 0;
-    return r.right - r.left >= 600 && r.bottom - r.top >= 400 && MonitorFromRect(&r, MONITOR_DEFAULTTONULL) != NULL;
-}
-
-LRESULT CALLBACK procConMemoria(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
-    if (msg == WM_DESTROY) recordarVentana(w);
-    return panel::procPrincipal(w, msg, wp, lp);
+    if (r.right - r.left < 600 || r.bottom - r.top < 400 || !MonitorFromRect(&r, MONITOR_DEFAULTTONULL)) return false;
+    p.rcNormalPosition = r;
+    p.showCmd = m ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL;
+    return true;
 }
 
 HACCEL crearAtajos() {
-    std::vector<ACCEL> a;
-    auto poner = [&](BYTE extra, WORD tecla, int orden) {
-        ACCEL q;
-        q.fVirt = (BYTE)(FVIRTKEY | extra);
-        q.key = tecla;
-        q.cmd = (WORD)orden;
-        a.push_back(q);
-    };
-    for (int i = 0; i < 7; ++i) poner(FCONTROL, (WORD)('1' + i), 100 + i);
-    poner(FCONTROL, 'K', 99);
-    poner(FCONTROL, 'F', panel::P_BUSCAR);
-    poner(FCONTROL, 'Z', panel::P_DESHACER);
-    poner(FCONTROL, 'Y', panel::P_REHACER);
-    poner(FCONTROL, VK_ADD, panel::P_TEXTO_MAS);
-    poner(FCONTROL, VK_OEM_PLUS, panel::P_TEXTO_MAS);
-    poner(FCONTROL, VK_SUBTRACT, panel::P_TEXTO_MENOS);
-    poner(FCONTROL, VK_OEM_MINUS, panel::P_TEXTO_MENOS);
-    poner(FCONTROL, '0', panel::P_TEXTO_NORMAL);
-    poner(FCONTROL, VK_NUMPAD0, panel::P_TEXTO_NORMAL);
-    poner(FCONTROL, 'S', 98);
-    poner(0, VK_F5, 97);
-    poner(0, VK_F2, 96);
-    poner(FCONTROL, 'D', 95);
-    poner(FCONTROL, 'N', panel::P_ASIG_NUEVA);
-    poner(FCONTROL, 'P', panel::P_PRUEBA_NUEVA);
-    poner(FCONTROL, 'E', panel::P_INFORME);
-    poner(FCONTROL, 'T', panel::P_MODO);
-    poner(FCONTROL, VK_OEM_COMMA, panel::P_AJUSTES);
-    poner(0, VK_F1, panel::P_GUIA);
+    const BYTE C = FCONTROL | FVIRTKEY;
+    std::vector<ACCEL> a = {
+        {C, 'F', (WORD)lis::A_COMANDOS}, {C, 'Z', (WORD)lis::A_DESHACER}, {C, 'Y', (WORD)lis::A_REHACER}, {(BYTE)(C | FSHIFT), 'Z', (WORD)lis::A_REHACER}, {C, 'T', (WORD)lis::A_MODO},
+        {C, VK_ADD, (WORD)lis::A_TEXTO_MAS}, {C, VK_OEM_PLUS, (WORD)lis::A_TEXTO_MAS}, {C, VK_SUBTRACT, (WORD)lis::A_TEXTO_MENOS}, {C, VK_OEM_MINUS, (WORD)lis::A_TEXTO_MENOS},
+        {C, '0', (WORD)lis::A_TEXTO_NORMAL}, {C, VK_NUMPAD0, (WORD)lis::A_TEXTO_NORMAL}, {C, 'K', (WORD)panel::P_TAREA_ESCRIBIR}, {C, 'S', (WORD)panel::P_GUARDAR},
+        {FVIRTKEY, VK_F5, (WORD)panel::P_RECARGAR}, {FVIRTKEY, VK_F2, (WORD)panel::P_ASIG_ABIERTA_EDITAR}, {C, 'D', (WORD)panel::P_ASIG_ABIERTA_DUPLICAR}, {C, 'N', (WORD)panel::P_ASIG_NUEVA},
+        {C, 'P', (WORD)panel::P_PRUEBA_NUEVA}, {C, 'E', (WORD)panel::P_INFORME}, {FVIRTKEY, VK_F1, (WORD)panel::P_GUIA}, {FVIRTKEY, VK_F11, (WORD)panel::P_ENTERA}};
+    for (int i = 0; i < 9; ++i) a.push_back({C, (WORD)('1' + i), (WORD)(900 + i)});
     return CreateAcceleratorTableW(a.data(), (int)a.size());
+}
+
+// ---------------------------------------------------------------- archivos
+// Elegir un archivo para abrirlo o para guardarlo. "" = nada.
+std::wstring elegirArchivo(const wchar_t* titulo, const wchar_t* filtro, const wchar_t* propuesto, const wchar_t* extension) {
+    wchar_t ruta[1024] = L"";
+    if (propuesto) lstrcpynW(ruta, propuesto, 1024);
+    OPENFILENAMEW o;
+    ZeroMemory(&o, sizeof(o));
+    o.lStructSize = sizeof(o);
+    o.hwndOwner = g_principal;
+    o.lpstrFilter = filtro;
+    o.lpstrFile = ruta;
+    o.nMaxFile = 1024;
+    o.lpstrTitle = titulo;
+    o.lpstrDefExt = extension;
+    o.Flags = OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_HIDEREADONLY | (propuesto ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST);
+    if (!(propuesto ? GetSaveFileNameW(&o) : GetOpenFileNameW(&o))) return L"";
+    return ruta;
+}
+
+std::wstring portapapeles() {
+    std::wstring t;
+    if (!OpenClipboard(g_principal)) return t;
+    if (const HANDLE h = GetClipboardData(CF_UNICODETEXT))
+        if (const wchar_t* p = (const wchar_t*)GlobalLock(h)) {
+            t = p;
+            GlobalUnlock(h);
+        }
+    CloseClipboard();
+    return t;
+}
+
+std::string sinExtension(const std::wstring& ruta) {
+    const std::size_t b = ruta.find_last_of(L"\\/"), p = ruta.rfind(L'.');
+    return gui::aUtf8(ruta.substr(b == std::wstring::npos ? 0 : b + 1, p == std::wstring::npos ? p : p - (b == std::wstring::npos ? 0 : b + 1)));
+}
+
+bool accesoDirecto(int carpeta) {
+    wchar_t sitio[MAX_PATH], exe[MAX_PATH];
+    if (FAILED(SHGetFolderPathW(NULL, carpeta, NULL, 0, sitio)) || !GetModuleFileNameW(NULL, exe, MAX_PATH)) return false;
+    IShellLinkW* e = NULL;
+    if (FAILED(CoCreateInstance(CLSID_ShellLink, NULL, CLSCTX_INPROC_SERVER, IID_IShellLinkW, (void**)&e))) return false;
+    e->SetPath(exe);
+    e->SetWorkingDirectory(gui::aW(rutas::directorioDelEjecutable()).c_str());
+    e->SetDescription(L"Tu curso: pruebas, notas y plan de estudio");
+    IPersistFile* f = NULL;
+    bool bien = false;
+    if (SUCCEEDED(e->QueryInterface(IID_IPersistFile, (void**)&f))) {
+        bien = SUCCEEDED(f->Save((std::wstring(sitio) + L"\\Universalis.lnk").c_str(), TRUE));
+        f->Release();
+    }
+    e->Release();
+    return bien;
 }
 
 }  // namespace
@@ -807,7 +581,7 @@ void ponerNota(int i, int j) {
     std::vector<gui::Campo> campos;
     campos.push_back(gui::Campo(L"Nota obtenida (0-10)", e.calificado ? panel::num(e.nota) : L"", gui::Campo::Numero, 0, 10));
     campos.back().opcional = true;
-    gui::pistaDelUltimo(campos, L"Ej.: 7,5", L"Déjala vacía para quitar la nota");
+    gui::pistaDelUltimo(campos, L"Ej.: 7,5", L"Vacía, se queda sin nota");
     if (!gui::formulario(g_principal, L"Nota de " + gui::aW(e.nombre), campos,
                          L"Esta prueba vale un " + panel::num(e.ponderacion, 0) + L" % de " + gui::aW(a.codigo) + L". Al guardar se recalcula lo que llevas.", gui::ICONO_ESTRELLA))
         return;
@@ -860,7 +634,7 @@ void editarTarea(int id) {
             if (w.id == id) q = &w;
         if (!q) return;
         t = *q;
-    } else if (p.seccion == panel::S_CALENDARIO) {
+    } else if (p.ui.seccion == panel::S_CALENDARIO) {
         t.fecha = p.dia;
     }
     std::vector<gui::Campo> campos;
@@ -869,7 +643,6 @@ void editarTarea(int id) {
     campos.push_back(campoAsignatura(t.asignatura, L"Ninguna"));
     campos.push_back(gui::Campo(L"Para cuándo", fechaCampo(t.fecha), gui::Campo::Fecha));
     campos.back().opcional = true;
-    gui::pistaDelUltimo(campos, L"", L"Quita la marca si no tiene fecha");
     campos.push_back(campoDuracion(L"Cuánto te llevará", t.minutos, L"No lo sé"));
     campos.push_back(gui::Campo(L"Es importante", t.importante ? L"1" : L"0", gui::Campo::Casilla));
     if (!gui::formulario(g_principal, id ? L"Editar tarea" : L"Nueva tarea", campos, L"Con fecha y duración, entra en el plan de la semana.", gui::ICONO_AGENDA)) return;
@@ -975,8 +748,10 @@ void editarPerfil() {
     campos.push_back(gui::Campo(L"Carrera", gui::aW(pf.carrera)));
     gui::pistaDelUltimo(campos, L"Ej.: Ingeniería Informática");
     campos.push_back(gui::Campo(L"Curso y grupo", gui::aW(pf.curso)));
+    campos.back().corto = true;
     gui::pistaDelUltimo(campos, L"Ej.: 3.º, grupo A");
     campos.push_back(gui::Campo(L"Universidad", gui::aW(pf.centro)));
+    campos.back().corto = true;
     gui::pistaDelUltimo(campos, L"Opcional");
     campos.push_back(gui::Campo(L"Tu meta este curso", gui::aW(pf.meta)));
     gui::pistaDelUltimo(campos, L"Ej.: aprobar todo en primera convocatoria");
@@ -1025,18 +800,20 @@ void editarPeriodos() {
     Periodo p[2];
     for (int i = 0; i < 2; ++i) p[i] = plan::periodoDeClases(g_curso, i + 1, Fecha::hoy());
     std::vector<gui::Campo> campos;
-    campos.push_back(gui::Campo(L"Primer cuatrimestre: empieza", fechaCampo(p[0].desde), gui::Campo::Fecha));
-    campos.push_back(gui::Campo(L"Primer cuatrimestre: acaba", fechaCampo(p[0].hasta), gui::Campo::Fecha));
-    campos.push_back(gui::Campo(L"Segundo cuatrimestre: empieza", fechaCampo(p[1].desde), gui::Campo::Fecha));
-    campos.push_back(gui::Campo(L"Segundo cuatrimestre: acaba", fechaCampo(p[1].hasta), gui::Campo::Fecha));
+    campos.push_back(gui::Campo(L"Primer cuatrimestre, desde", fechaCampo(p[0].desde), gui::Campo::Fecha));
+    campos.push_back(gui::Campo(L"Hasta", fechaCampo(p[0].hasta), gui::Campo::Fecha));
+    campos.push_back(gui::Campo(L"Segundo cuatrimestre, desde", fechaCampo(p[1].desde), gui::Campo::Fecha));
+    campos.push_back(gui::Campo(L"Hasta", fechaCampo(p[1].hasta), gui::Campo::Fecha));
     for (;;) {
         if (!gui::formulario(g_principal, L"Fechas de clase", campos, L"Primer y último día de clase de cada cuatrimestre, sin contar los exámenes.", gui::ICONO_CALENDARIO)) return;
         for (int i = 0; i < 2; ++i) {
             p[i].desde = deCampo(campos[(std::size_t)i * 2].valor);
             p[i].hasta = deCampo(campos[(std::size_t)i * 2 + 1].valor);
         }
-        if (p[0].desde.diasHasta(p[0].hasta) > 0 && p[1].desde.diasHasta(p[1].hasta) > 0) break;
-        gui::avisarError(g_principal, L"Cada cuatrimestre tiene que acabar después de empezar.");
+        bool bien = true;
+        for (int i = 0; i < 2; ++i)
+            if (p[i].desde.diasHasta(p[i].hasta) <= 0) campos[(std::size_t)i * 2 + 1].mal = L"Tiene que acabar después de empezar", bien = false;
+        if (bien) break;
     }
     g_curso.periodos[0] = p[0];
     g_curso.periodos[1] = p[1];
@@ -1063,35 +840,255 @@ void informe() {
 void aplicarTema() {
     ajustes::aplicarApariencia(g_curso);  // estilo global (paleta, letra, esquinas...) y tema
     gui::modoOscuroDelSistema(gui::tema().oscuro);
-    gui::barraDeTituloOscura(g_principal);
-    panel::aparienciaCambiada();
+    if (g_principal) lis::aparienciaCambiada(&panel::estado().ui);
 }
 
+void ponerTema(int estilo) {
+    ajustes::ponerEstiloDeSerie(g_curso, estilo);
+    aplicarTema();
+    hecho();
+}
+
+// De noche a dia y al reves, con la pareja del tema que haya.
 void cambiarModo() {
+    const int i = ajustes::estiloActual(g_curso);
+    if (i >= 0) return ponerTema(ajustes::pareja(i));
     g_curso.temaOscuro = !gui::tema().oscuro;
     g_curso.ajustes.temaSistema = false;  // cambiarlo a mano deja de seguir a Windows
     aplicarTema();
     hecho();
 }
 
-void ajustes() {
-    const std::vector<::ajustes::AccionExtra> extra = {{L"Abrir la carpeta del programa", abrirCarpetaPrograma},
-                                                       {L"Abrir la carpeta Asignaturas", abrirCarpetaAsignaturas},
-                                                       {L"Abrir la carpeta de datos", abrirCarpetaDatos},
-                                                       {L"Guardar copia de seguridad", hacerCopiaDeSeguridad},
-                                                       {L"Ver la guía rápida", abrirGuia},
-                                                       {L"Ver los atajos de teclado", mostrarAtajos}};
-    if (::ajustes::abrir(g_principal, g_curso, extra)) hecho();
-    aplicarTema();
+void copiaDeSeguridad() { hacerCopiaDeSeguridad(g_principal); }
+void abrirDatos() { abrirCarpetaDatos(g_principal); }
+void abrirCarpetaPrograma() { ::abrirCarpetaPrograma(g_principal); }
+
+void accesosDirectos() {
+    const bool a = accesoDirecto(CSIDL_DESKTOPDIRECTORY), b = accesoDirecto(CSIDL_PROGRAMS);
+    panel::avisar(a && b ? L"Listo: en el escritorio y en el menú Inicio" : L"No se han podido crear los accesos directos");
 }
 
-void guia() { abrirGuia(g_principal); }
+// ----------------------------------------------------------------- eventos
+void editarEvento(int id, const Fecha& dia) {
+    Evento e;
+    e.dia = dia;
+    for (const Evento& q : g_curso.eventos)
+        if (id && q.id == id) e = q;
+    std::vector<gui::Campo> campos;
+    campos.push_back(gui::Campo(L"Qué es", gui::aW(e.titulo)));
+    gui::pistaDelUltimo(campos, L"Ej.: tutoría, excursión, dentista");
+    campos.push_back(campoAsignatura(e.asignatura, L"Ninguna"));
+    campos.push_back(gui::Campo(L"Día", fechaCampo(e.dia), gui::Campo::Fecha));
+    campos.push_back(gui::Campo(L"Todo el día", e.inicio < 0 ? L"1" : L"0", gui::Campo::Casilla));
+    campos.push_back(campoHora(L"Empieza a las", e.inicio < 0 ? 12 * 60 : e.inicio));
+    campos.push_back(campoDuracion(L"Dura", e.minutos > 0 ? e.minutos : 60, NULL));
+    campos.push_back(gui::Campo(L"Dónde", gui::aW(e.lugar)));
+    gui::pistaDelUltimo(campos, L"Opcional");
+    const int que = lis::fichaCon(&panel::estado().ui, id ? L"Editar evento" : L"Nuevo evento", campos, L"Ocupa su hueco en la semana y el reparto no pone estudio encima.", L"Guardar", id ? L"Borrar" : L"");
+    if (!que) return;
+    if (que == 2) {
+        for (std::size_t i = 0; i < g_curso.eventos.size(); ++i)
+            if (g_curso.eventos[i].id == id) {
+                g_curso.eventos.erase(g_curso.eventos.begin() + (std::ptrdiff_t)i);
+                break;
+            }
+        return hecho(L"Evento borrado");
+    }
+    e.titulo = gui::aUtf8(campos[0].valor);
+    if (e.titulo.empty()) return;
+    e.asignatura = codigoElegido(campos[1]);
+    const Fecha f = deCampo(campos[2].valor);
+    if (f.anio > 0) e.dia = f;
+    e.inicio = campos[3].valor == L"1" ? -1 : horaElegida(campos[4], e.inicio < 0 ? 12 * 60 : e.inicio);
+    e.minutos = e.inicio < 0 ? 0 : duracionElegida(campos[5], e.minutos > 0 ? e.minutos : 60);
+    e.lugar = gui::aUtf8(campos[6].valor);
+    if (id) {
+        for (Evento& q : g_curso.eventos)
+            if (q.id == id) q = e;
+    } else {
+        e.id = g_curso.nuevoId();
+        g_curso.eventos.push_back(e);
+    }
+    hecho(id ? L"" : L"Evento añadido");
+}
+
+void importarCalendario() {
+    const std::wstring ruta = elegirArchivo(L"Elige el calendario", L"Calendarios (.ics)\0*.ics;*.ical\0Todos los archivos\0*.*\0", NULL, NULL);
+    if (!ruta.empty()) panel::importarIcs(ruta);
+}
+
+void exportarCalendario() {
+    const std::string t = ics::escribir(g_curso, ics::TODO, Fecha::hoy());
+    if (t.empty()) return panel::avisar(L"Aún no hay nada que exportar");
+    const std::wstring ruta = elegirArchivo(L"Guardar tu calendario", L"Calendario (.ics)\0*.ics\0", L"Universalis.ics", L"ics");
+    if (ruta.empty()) return;
+    const HANDLE h = CreateFileW(ruta.c_str(), GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    DWORD n = 0;
+    const bool bien = h != INVALID_HANDLE_VALUE && WriteFile(h, t.data(), (DWORD)t.size(), &n, NULL) && n == t.size();
+    if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+    panel::avisar(bien ? L"Guardado. Ábrelo en el móvil o impórtalo en Google o en Outlook" : L"No se ha podido guardar ahí");
+}
+
+// ----------------------------------------------------------------- temario
+void anadirTemas(int i) {
+    if (!valida(i)) return;
+    const std::vector<std::string> v = temario::leerLista(gui::aUtf8(portapapeles()));
+    if (v.empty()) {
+        gui::avisar(g_principal, L"Copia primero la lista de temas (del índice, de la guía docente o de Moodle), con uno en cada línea, y vuelve a pulsar aquí.");
+        return;
+    }
+    std::wstring muestra;
+    for (std::size_t k = 0; k < v.size() && k < 8; ++k) muestra += L"\n" + gui::aW(v[k]);
+    if (v.size() > 8) muestra += L"\ny " + std::to_wstring(v.size() - 8) + L" más";
+    if (!gui::preguntar(g_principal, L"Esto es lo que has copiado:\n" + muestra + L"\n\n¿Añadirlo al temario?")) return;
+    if (temario::anadir(g_curso.asignaturas[(std::size_t)i], v)) hecho(L"Temas añadidos");
+    else panel::avisar(L"Esos temas ya estaban");
+}
+
+void temasDeLaCarpeta(int i) {
+    if (!valida(i)) return;
+    Asignatura& a = g_curso.asignaturas[(std::size_t)i];
+    const std::wstring carpeta = gui::aW(prepararCarpetaDeAsignatura(a, true));
+    std::string lista;
+    WIN32_FIND_DATAW f;
+    const HANDLE h = FindFirstFileW((carpeta + L"\\*").c_str(), &f);
+    if (h != INVALID_HANDLE_VALUE) {
+        do
+            if (f.cFileName[0] != L'.' && !(f.dwFileAttributes & FILE_ATTRIBUTE_HIDDEN)) lista += gui::aUtf8(f.cFileName) + "\n";
+        while (FindNextFileW(h, &f));
+        FindClose(h);
+    }
+    const std::vector<std::string> v = temario::leerLista(lista);
+    if (v.empty()) {
+        if (gui::preguntar(g_principal, L"La carpeta Temario de esta asignatura está vacía.\n\n¿Abrirla para poner dentro los apuntes?")) gui::abrirEnSistema(g_principal, carpeta);
+        return;
+    }
+    if (temario::anadir(a, v)) hecho(L"Temas añadidos desde la carpeta");
+    else panel::avisar(L"Esos temas ya estaban");
+}
+
+void renombrarTema(int i, int j) {
+    if (!valida(i) || j < 0 || j >= (int)g_curso.asignaturas[(std::size_t)i].temas.size()) return;
+    Tema& t = g_curso.asignaturas[(std::size_t)i].temas[(std::size_t)j];
+    std::vector<gui::Campo> campos = {gui::Campo(L"Nombre", gui::aW(t.nombre))};
+    if (!gui::formulario(g_principal, L"Cambiar el nombre", campos, L"Lo que llevas estudiado no se pierde.", gui::ICONO_LIBRO) || campos[0].valor.empty()) return;
+    t.nombre = gui::aUtf8(campos[0].valor);
+    hecho();
+}
+
+// -------------------------------------------------------------- expediente
+static gui::Campo campoCurso(int anio) {
+    gui::Campo c(L"Curso de la carrera", std::to_wstring(anio) + L".º", gui::Campo::Lista);
+    for (int k = 1; k <= 6; ++k) c.opciones.push_back(std::to_wstring(k) + L".º");
+    return c;
+}
+
+void editarCursada(int i) {
+    const bool nueva = i < 0 || i >= (int)g_curso.cursadas.size();
+    Cursada q;
+    if (!nueva) q = g_curso.cursadas[(std::size_t)i];
+    else if (!g_curso.cursadas.empty()) q.anio = g_curso.cursadas.back().anio;
+    std::vector<gui::Campo> campos;
+    campos.push_back(gui::Campo(L"Asignatura", gui::aW(q.nombre)));
+    gui::pistaDelUltimo(campos, L"Ej.: Cálculo");
+    campos.push_back(gui::Campo(L"Créditos ECTS", std::to_wstring(q.creditos), gui::Campo::Numero, 1, 60));
+    campos.push_back(gui::Campo(L"Nota (0-10)", q.nota < 0 ? L"" : panel::num(q.nota), gui::Campo::Numero, 0, 10));
+    campos.back().opcional = true;
+    gui::pistaDelUltimo(campos, L"Vacía si no lleva nota", L"Vacía suma créditos, pero no media");
+    campos.push_back(campoCurso(q.anio));
+    campos.push_back(gui::Campo(L"Matrícula de honor", q.matricula ? L"1" : L"0", gui::Campo::Casilla));
+    if (!gui::formulario(g_principal, nueva ? L"Añadir al expediente" : L"Editar asignatura superada", campos, L"Las de cursos anteriores. Lo de este curso se cuenta solo.", gui::ICONO_BIRRETE)) return;
+    q.nombre = gui::aUtf8(campos[0].valor);
+    if (q.nombre.empty()) return;
+    q.creditos = (int)numero(campos[1].valor);
+    q.nota = campos[2].valor.empty() ? -1 : numero(campos[2].valor);
+    q.anio = std::max(1, _wtoi(campos[3].valor.c_str()));
+    q.matricula = campos[4].valor == L"1";
+    if (nueva) g_curso.cursadas.push_back(q);
+    else g_curso.cursadas[(std::size_t)i] = q;
+    hecho(nueva ? L"Añadida al expediente" : L"");
+}
+
+void pegarExpediente() {
+    const std::string t = gui::aUtf8(portapapeles());
+    std::vector<Cursada> v = expediente::leerTabla(t, 1);
+    if (v.empty()) {
+        gui::avisar(g_principal, L"Copia primero la tabla de tu expediente (desde la web de la universidad o una hoja de cálculo) y vuelve a pulsar aquí.\n\nEn cada línea hace falta el nombre, los créditos y la nota.");
+        return;
+    }
+    std::wstring muestra;
+    for (std::size_t k = 0; k < v.size() && k < 6; ++k) muestra += (k ? L". " : L"") + gui::aW(v[k].nombre) + (v[k].nota < 0 ? L" (sin nota)" : L", " + panel::num(v[k].nota));
+    std::vector<gui::Campo> campos = {campoCurso(g_curso.cursadas.empty() ? 1 : g_curso.cursadas.back().anio)};
+    if (!gui::formulario(g_principal, L"Añadir " + lis::plural((int)v.size(), L"asignatura", L"asignaturas"), campos, muestra + (v.size() > 6 ? L"…" : L"."), gui::ICONO_BIRRETE)) return;
+    const int anio = std::max(1, _wtoi(campos[0].valor.c_str()));
+    int n = 0;
+    for (Cursada& q : v) {
+        q.anio = anio;
+        bool esta = false;
+        for (Cursada& w : g_curso.cursadas)
+            if (w.nombre == q.nombre) w = q, esta = true;
+        if (!esta) g_curso.cursadas.push_back(q), ++n;
+    }
+    hecho(lis::plural(n, L"asignatura añadida", L"asignaturas añadidas"));
+}
+
+void editarCarrera() {
+    std::vector<gui::Campo> campos = {gui::Campo(L"Créditos de toda la carrera", std::to_wstring(g_curso.creditosCarrera), gui::Campo::Numero, 30, 600)};
+    gui::pistaDelUltimo(campos, L"Ej.: 240", L"Un grado suele tener 240; un máster, 60 o 120");
+    if (!gui::formulario(g_principal, L"Tu carrera", campos, L"Con esto se calcula cuánto te queda y con qué nota puedes acabar.", gui::ICONO_BIRRETE)) return;
+    g_curso.creditosCarrera = (int)numero(campos[0].valor);
+    hecho();
+}
+
 
 }  // namespace app
 
+namespace panel {
+
+void importarIcs(const std::wstring& ruta) {
+    std::string texto;
+    const HANDLE h = CreateFileW(ruta.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+    LARGE_INTEGER tam = LARGE_INTEGER();
+    if (h == INVALID_HANDLE_VALUE || !GetFileSizeEx(h, &tam) || tam.QuadPart > 20 * 1024 * 1024) {
+        if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+        return avisar(L"No se ha podido leer ese calendario");
+    }
+    texto.resize((std::size_t)tam.QuadPart);
+    DWORD n = 0;
+    const bool leido = texto.empty() || (ReadFile(h, &texto[0], (DWORD)texto.size(), &n, NULL) && n == texto.size());
+    CloseHandle(h);
+    const Fecha hoy = plan::soloDia(Fecha::hoy());
+    std::vector<Evento> v;
+    std::string error;
+    if (!leido || !ics::leer(texto, plan::sumarDias(hoy, -120), plan::sumarDias(hoy, 400), v, error)) return gui::avisarError(g_principal, L"Ese archivo no es un calendario que se pueda leer." + (error.empty() ? L"" : L"\n\n" + gui::aW(error)));
+    if (v.empty()) return avisar(L"Ese calendario no tiene nada en los próximos meses");
+    const ics::Resultado r = ics::importar(g_curso, v, sinExtension(ruta));
+    std::wstring t = plural(r.nuevos, L"evento nuevo", L"eventos nuevos");
+    if (r.cambiados) t += L", " + plural(r.cambiados, L"cambiado", L"cambiados");
+    if (r.quitados) t += L", " + plural(r.quitados, L"quitado", L"quitados");
+    hecho(t);
+    irA(S_CALENDARIO);
+}
+
+void Panel::apariencia() { app::aplicarTema(); }
+
+void Panel::colocacion(const WINDOWPLACEMENT& p) {
+    if (!capturaEn.empty()) return;
+    std::ofstream f(ficheroVentana().c_str());
+    const RECT& r = p.rcNormalPosition;
+    f << r.left << " " << r.top << " " << r.right << " " << r.bottom << " " << (p.showCmd == SW_SHOWMAXIMIZED || (p.flags & WPF_RESTORETOMAXIMIZED) ? 1 : 0) << "\n";
+}
+
+}  // namespace panel
+
 // ---------------------------------------------------------------------- main
 
-int WINAPI WinMain(HINSTANCE instancia, HINSTANCE, LPSTR, int mostrar) {
+int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int mostrar) {
+    if (HMODULE u = GetModuleHandleW(L"user32.dll")) {  // nitido en pantallas con escala
+        typedef BOOL(WINAPI * F)();
+        if (F f = (F)(void*)GetProcAddress(u, "SetProcessDPIAware")) f();
+    }
+    OleInitialize(NULL);
     INITCOMMONCONTROLSEX icc;
     icc.dwSize = sizeof(icc);
     icc.dwICC = ICC_DATE_CLASSES | ICC_BAR_CLASSES | ICC_STANDARD_CLASSES;
@@ -1099,6 +1096,46 @@ int WINAPI WinMain(HINSTANCE instancia, HINSTANCE, LPSTR, int mostrar) {
     Gdiplus::GdiplusStartupInput entradaGdi;
     ULONG_PTR fichaGdi = 0;
     Gdiplus::GdiplusStartup(&fichaGdi, &entradaGdi, NULL);
+    gui::nombrePrograma() = L"Universalis";
+    lis::cargarLetra(10);
+
+    panel::Panel& p = panel::estado();
+    int seccion = -1, estilo = -1, letra = 0, tw = 0, th = 0, numArgs = 0;
+    std::string profesorDe;
+    std::vector<std::wstring> sueltos;
+    LPWSTR* args = CommandLineToArgvW(GetCommandLineW(), &numArgs);
+    for (int i = 1; args && i < numArgs; ++i) {
+        const std::wstring a = args[i];
+        const bool mas = i + 1 < numArgs;
+        if (a == L"--contraste") gui::forzarContraste(true);  // como con un tema de contraste de Windows, para probarlo
+        else if (a == L"--seccion" && mas) seccion = std::max(0, std::min((int)panel::S_AJUSTES, _wtoi(args[++i])));
+        else if (a == L"--profesor" && mas) profesorDe = gui::aUtf8(args[++i]);  // abre el Profesor de esa asignatura
+        else if (a == L"--captura" && mas) p.capturaEn = args[++i];
+        else if (a == L"--vistas" && mas) p.capturaVistas = args[++i];
+        else if (a == L"--estilo" && mas) estilo = _wtoi(args[++i]);
+        else if (a == L"--letra" && mas) letra = _wtoi(args[++i]);
+        else if (a == L"--tamano" && mas) swscanf(args[++i], L"%dx%d", &tw, &th);
+        else {
+            wchar_t entera[2048];
+            const DWORD k = GetFullPathNameW(a.c_str(), 2048, entera, NULL);
+            if (k && k < 2048 && GetFileAttributesW(entera) != INVALID_FILE_ATTRIBUTES) sueltos.push_back(entera);
+        }
+    }
+    if (args) LocalFree(args);
+
+    // Una sola ventana por carpeta de datos: abrirlo dos veces pisaria los cambios
+    unsigned long long h = 1469598103934665603ULL;
+    for (const char c : rutas::directorioDelEjecutable()) h = (h ^ (unsigned char)c) * 1099511628211ULL;
+    const std::wstring clase = L"LisUniversalis" + std::to_wstring(h) + (p.capturaEn.empty() ? L"" : L"c" + std::to_wstring(GetCurrentProcessId()));
+    const HANDLE unico = CreateMutexW(NULL, TRUE, clase.c_str());
+    if (GetLastError() == ERROR_ALREADY_EXISTS) {
+        if (const HWND w = FindWindowW(clase.c_str(), NULL)) {
+            if (IsIconic(w)) ShowWindow(w, SW_RESTORE);
+            SetForegroundWindow(w);
+            lis::pasarArchivos(w, sueltos);
+        }
+        return 0;
+    }
 
     Almacen almacen(rutas::unir(rutas::directorioDelEjecutable(), "datos/asignaturas.json"));
     g_almacen = &almacen;
@@ -1107,81 +1144,48 @@ int WINAPI WinMain(HINSTANCE instancia, HINSTANCE, LPSTR, int mostrar) {
                     MB_OK | MB_ICONWARNING);
         g_curso = Almacen::cursoDeEjemplo();
     }
+    ajustes::alDia(g_curso);
+    if (estilo >= 0) ajustes::ponerEstiloDeSerie(g_curso, estilo);
+    if (letra) g_curso.ajustes.tamTexto = letra;
     g_historial.empezar(g_curso);
-    ajustes::aplicarApariencia(g_curso);
-    gui::modoOscuroDelSistema(gui::tema().oscuro);
-    prepararCarpetasDelCurso(g_curso);
+    app::aplicarTema();
+    if (p.capturaEn.empty()) prepararCarpetasDelCurso(g_curso);
+    p.dia = plan::soloDia(Fecha::hoy());
+    p.hoy = p.dia.numeroDeDia();
 
-    HICON icono = (HICON)LoadImageW(instancia, MAKEINTRESOURCEW(1), IMAGE_ICON, 0, 0, LR_DEFAULTSIZE | LR_SHARED);
-    if (!icono) icono = LoadIconW(NULL, IDI_APPLICATION);
-    WNDCLASSEXW clase;
-    ZeroMemory(&clase, sizeof(clase));
-    clase.cbSize = sizeof(clase);
-    clase.lpfnWndProc = procConMemoria;
-    clase.hInstance = instancia;
-    clase.hIcon = icono;
-    clase.hIconSm = icono;
-    clase.hCursor = LoadCursorW(NULL, IDC_ARROW);
-    clase.lpszClassName = panel::kClase;
-    if (!RegisterClassExW(&clase)) {
-        MessageBoxW(NULL, L"No se pudo registrar la ventana.", L"Universalis", MB_OK | MB_ICONERROR);
-        return 1;
+    WINDOWPLACEMENT donde;
+    ZeroMemory(&donde, sizeof(donde));
+    donde.length = sizeof(donde);
+    bool puesta = ventanaRecordada(donde);
+    if (!p.capturaEn.empty()) {
+        donde.rcNormalPosition = {0, 0, tw ? tw : 1360, th ? th : 860};
+        donde.showCmd = mostrar = SW_HIDE;
+        puesta = true;
     }
-
-    RECT trabajo = RECT(), r = RECT();
-    SystemParametersInfoW(SPI_GETWORKAREA, 0, &trabajo, 0);
-    bool maximizada = false;
-    if (!ventanaRecordada(r, maximizada)) {
-        const int w = std::min(1500, (int)(trabajo.right - trabajo.left)), h = std::min(940, (int)(trabajo.bottom - trabajo.top));
-        r.left = trabajo.left + (trabajo.right - trabajo.left - w) / 2;
-        r.top = trabajo.top + (trabajo.bottom - trabajo.top - h) / 2;
-        r.right = r.left + w;
-        r.bottom = r.top + h;
-    }
-    g_principal = CreateWindowExW(0, panel::kClase, L"Hoy - Universalis", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, r.left, r.top, r.right - r.left, r.bottom - r.top, NULL, NULL,
-                                  instancia, NULL);
-    if (!g_principal) {
+    if (!lis::abrirVentana(&p.ui, &p, clase.c_str(), 1, puesta ? &donde : NULL, mostrar)) {
         MessageBoxW(NULL, L"No se pudo crear la ventana.", L"Universalis", MB_OK | MB_ICONERROR);
         return 1;
     }
-    gui::barraDeTituloOscura(g_principal);
-    SetWindowPos(g_principal, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
-    const HACCEL atajos = crearAtajos();
-    ShowWindow(g_principal, maximizada && mostrar == SW_SHOWNORMAL ? SW_SHOWMAXIMIZED : mostrar);
-    UpdateWindow(g_principal);
-    leerActividadDelProfesor();
-
-    int numArgs = 0;
-    LPWSTR* args = CommandLineToArgvW(GetCommandLineW(), &numArgs);
-    if (args) {
-        for (int i = 1; i < numArgs; ++i) {
-            const std::wstring a = args[i];
-            if (a == L"--contraste") {  // como con un tema de contraste de Windows, para probarlo
-                gui::forzarContraste(true);
-                app::aplicarTema();
-            }
-            if (a == L"--ajustes") app::ajustes();  // abre directamente los ajustes
-            if (i + 1 >= numArgs) continue;
-            if (a == L"--seccion") panel::irA((panel::Seccion)std::max(0, std::min((int)panel::S_TEMAS, (int)wcstol(args[i + 1], NULL, 10))));
-            if (a == L"--profesor") {  // --profesor CODIGO: abre el profesor de esa asignatura
-                const std::string codigo = gui::aUtf8(args[i + 1]);
-                for (std::size_t k = 0; k < g_curso.asignaturas.size(); ++k)
-                    if (g_curso.asignaturas[k].codigo == codigo) {
-                        app::abrirProfesor((int)k);
-                        break;
-                    }
-            }
+    g_principal = p.ui.ventana;
+    p.ui.comandosEjemplo = L"Busca una asignatura, una tarea o qué hacer";
+    p.ui.comandosMas = L"Escribe para buscar en todo";
+    panel::refrescar(true);
+    if (p.capturaEn.empty()) leerActividadDelProfesor();
+    if (seccion >= 0) panel::irA((panel::Seccion)seccion);
+    if (!sueltos.empty()) p.soltar(sueltos);
+    for (std::size_t k = 0; k < g_curso.asignaturas.size() && !profesorDe.empty(); ++k)
+        if (g_curso.asignaturas[k].codigo == profesorDe) {
+            app::abrirProfesor((int)k);
+            break;
         }
-        LocalFree(args);
-    }
 
-    MSG msg;
-    ZeroMemory(&msg, sizeof(msg));
-    while (GetMessageW(&msg, NULL, 0, 0) > 0) {
-        if (atajos && TranslateAcceleratorW(g_principal, atajos, &msg)) continue;
-        TranslateMessage(&msg);
-        DispatchMessageW(&msg);
-    }
+    const HACCEL atajos = crearAtajos();
+    const int r = lis::bucle(&p.ui, atajos);
     if (atajos) DestroyAcceleratorTable(atajos);
-    return (int)msg.wParam;
+    delete p.foto;
+    p.foto = NULL;
+    Gdiplus::GdiplusShutdown(fichaGdi);
+    if (unico) CloseHandle(unico);
+    OleUninitialize();
+    return r;
 }

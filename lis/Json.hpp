@@ -40,6 +40,7 @@ public:
 
     // --- Objetos
     bool contiene(const std::string& clave) const;
+    const std::vector<std::string>& claves() const { return claves_; }
     const Valor& operator[](const std::string& clave) const;  // nulo si no existe
     Valor& operator[](const std::string& clave);              // crea si no existe
 

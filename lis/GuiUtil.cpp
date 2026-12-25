@@ -12,12 +12,22 @@
 #include <map>
 
 #include "Accesible.hpp"
-#include "Modelo.hpp"
 #include "Rutas.hpp"
+
+namespace lis {
+// Ficha.cpp: si la ventana es de las de lis, se pregunta dentro de ella
+bool fichaEn(HWND h, const std::wstring& titulo, std::vector<gui::Campo>& campos, const std::wstring& sub, bool& res);
+bool preguntaEn(HWND h, const std::wstring& t, const std::wstring& si, const std::wstring& no, bool peligro, bool& res);
+}  // namespace lis
 
 namespace gui {
 
 // ---------------------------------------------------------------- conversion
+
+std::wstring& nombrePrograma() {
+    static std::wstring n = L"LIS";
+    return n;
+}
 
 std::wstring aW(const std::string& utf8) {
     if (utf8.empty()) return std::wstring();
@@ -85,9 +95,15 @@ const Paleta PALETAS[] = {
     {L"Cobalto", RGB(18, 72, 200), 0.26, 0.09},
     {L"Menta", RGB(38, 178, 138), 0.10, 0.08},
     {L"Neón", RGB(110, 24, 190), 0.17, 0.06},
+    {L"Tinta", RGB(72, 70, 68), 0.0, 0.0},  // blanco de papel y negro de imprenta, sin tinte (la de Corvalis)
+    {L"Víspera", RGB(168, 78, 62), 0.10, 0.10},  // la ultima luz de la tarde (la de Vesperalis)
+    {L"Papel tibio", RGB(214, 154, 88), 0.09, 0.09},
+    {L"Petróleo", RGB(4, 104, 102), 0.30, 0.09},  // el taller de noche (la de Optimizalis)
+    {L"Cielo", RGB(58, 62, 196), 0.17, 0.034},  // el cielo de un observatorio (la de Universalis)
+    {L"Tapete", RGB(20, 112, 64), 0.17, 0.075},  // el verde de los libros de cuentas (la de Monetalis)
 };
 const int N_PALETAS = (int)(sizeof(PALETAS) / sizeof(PALETAS[0]));
-const int PALETA_CARBON = 7;
+const int PALETA_CARBON = 7, PALETA_TINTA = 18, PALETA_TAPETE = 23;
 }  // namespace
 
 const Estilo& estilo() { return g_estilo; }
@@ -169,21 +185,6 @@ int escalaInterfaz() { return g_escala; }
 
 int escalar(int medida) { return (medida * g_escala) / 100; }
 
-HBITMAP lienzo(HDC dc, int ancho, int alto) {
-    ancho = ancho > 0 ? ancho : 1;
-    alto = alto > 0 ? alto : 1;
-    BITMAPINFO bi;
-    ZeroMemory(&bi, sizeof(bi));
-    bi.bmiHeader.biSize = sizeof(bi.bmiHeader);
-    bi.bmiHeader.biWidth = ancho;
-    bi.bmiHeader.biHeight = -alto;
-    bi.bmiHeader.biPlanes = 1;
-    bi.bmiHeader.biBitCount = 32;
-    void* px = NULL;
-    HBITMAP b = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &px, NULL, 0);
-    return b ? b : CreateCompatibleBitmap(dc, ancho, alto);
-}
-
 // Contraste entre dos colores (formula de WCAG): de 1 a 21.
 double contrasteEntre(COLORREF a, COLORREF b) {
     auto luz = [](COLORREF c) {
@@ -241,6 +242,19 @@ Tema componerTema(bool oscuro, COLORREF acento, int paleta, bool contraste) {
             t.panelAlt = RGB(244, 245, 248);
             t.borde = RGB(218, 221, 228);
         }
+    } else if (paleta == PALETA_TINTA) {
+        t.fondo = oscuro ? RGB(18, 18, 19) : RGB(253, 253, 252);
+        t.panel = oscuro ? RGB(28, 28, 29) : RGB(255, 255, 255);
+        t.panelAlt = oscuro ? RGB(39, 39, 41) : RGB(242, 242, 240);
+        t.borde = oscuro ? RGB(56, 56, 58) : RGB(220, 220, 217);
+        t.texto = oscuro ? RGB(238, 237, 234) : RGB(22, 22, 22);
+        t.textoSuave = oscuro ? RGB(163, 162, 159) : RGB(94, 94, 92);
+    } else if (paleta == PALETA_TAPETE && !oscuro) {  // papel de libro mayor: verde muy claro y calido, no gris
+        t.fondo = RGB(241, 246, 237);
+        t.panel = RGB(255, 255, 253);
+        t.panelAlt = RGB(228, 237, 223);
+        t.borde = RGB(205, 218, 199);
+        t.textoSuave = RGB(82, 97, 82);
     } else if (oscuro ? pal.oscuro > 0 : pal.claro > 0) {
         double k = oscuro ? pal.oscuro : pal.claro;
         t.fondo = mezclar(t.fondo, pal.tinte, k * (oscuro ? 0.8 : 1.4));
@@ -328,30 +342,6 @@ COLORREF mezclar(COLORREF a, COLORREF b, double t) {
     return RGB(r, g, z);
 }
 
-COLORREF colorDeAsignatura(const std::string& colorHex, std::size_t indice) {
-    unsigned long rgb = 0;
-    if (!colorDesdeTexto(colorHex, rgb)) {
-        colorDesdeTexto(colorDePaleta(indice), rgb);
-    }
-    COLORREF color = RGB((int)((rgb >> 16) & 0xFF), (int)((rgb >> 8) & 0xFF), (int)(rgb & 0xFF));
-    return tema().oscuro ? color : mezclar(color, RGB(15, 30, 50), 0.38);
-}
-
-COLORREF colorDeNivel(int nivel) {
-    const bool oscuro = tema().oscuro;
-    switch (nivel) {
-        case NIVEL_SUSPENSO:      return oscuro ? RGB(255, 92, 92)  : RGB(206, 45, 45);
-        case NIVEL_APROBADO:      return oscuro ? RGB(255, 159, 67) : RGB(196, 106, 12);
-        case NIVEL_BIEN:          return oscuro ? RGB(247, 209, 84) : RGB(176, 143, 16);
-        case NIVEL_NOTABLE:       return oscuro ? RGB(62, 207, 142) : RGB(20, 148, 92);
-        default:                  return oscuro ? RGB(120, 170, 255) : RGB(30, 106, 226);
-    }
-}
-
-COLORREF colorDeNota(double nota) {
-    return colorDeNivel(nivelDeNota(nota));
-}
-
 COLORREF colorBarraSuperior() {
     const Tema& t = tema();
     if (sistemaConContraste()) return t.fondo;
@@ -360,11 +350,12 @@ COLORREF colorBarraSuperior() {
         case 2: return mezclar(RGB(8, 9, 12), t.acento, 0.36);                   // tinte del acento
         case 3: return mezclar(RGB(6, 7, 9), PALETAS[g_estilo.paleta].tinte,     // tinte de la paleta
                                g_estilo.paleta == 0 || g_estilo.paleta == PALETA_CARBON ? 0.12 : 0.34);
+        case 4: return mezclar(t.fondo, t.panelAlt, 0.55);                       // la del menu: el marco calla
         default: return t.oscuro ? RGB(0, 0, 0) : RGB(20, 23, 31);              // negra
     }
 }
 
-COLORREF textoBarraSuperior() { return sistemaConContraste() ? tema().texto : RGB(242, 244, 248); }
+COLORREF textoBarraSuperior() { return sistemaConContraste() || g_estilo.barra == 4 ? tema().texto : RGB(242, 244, 248); }
 
 // ------------------------------------------------------------------ fuentes
 
@@ -1260,7 +1251,7 @@ void tematizarDesplazamiento(HWND control) {
 
 namespace {
 
-const wchar_t* kClaseCuadro = L"GestorAsignaturasCuadro";
+const wchar_t* kClaseCuadro = L"LisCuadro";
 
 struct EstadoCuadro {
     std::wstring texto;
@@ -1409,6 +1400,8 @@ void centrarSobre(HWND padre, int ancho, int alto, int& x, int& y) {
 int mostrarCuadro(HWND padre, const std::wstring& titulo, const std::wstring& texto,
                   Icono icono, COLORREF colorIcono, bool dosBotones,
                   const std::wstring& textoSi, const std::wstring& textoNo) {
+    bool dentro = false;
+    if (lis::preguntaEn(padre, texto, textoSi, textoNo, dosBotones && textoSi == L"Borrar", dentro)) return dentro;
     registrarClaseCuadro();
 
     const int anchoCliente = escalar(480);
@@ -1477,7 +1470,7 @@ int mostrarCuadro(HWND padre, const std::wstring& titulo, const std::wstring& te
 }  // namespace
 
 void avisar(HWND padre, const std::wstring& texto) {
-    mostrarCuadro(padre, L"Universalis", texto, ICONO_INFO, tema().acento, false, L"Vale", L"");
+    mostrarCuadro(padre, nombrePrograma().c_str(), texto, ICONO_INFO, tema().acento, false, L"Vale", L"");
 }
 
 void avisarError(HWND padre, const std::wstring& texto) {
@@ -1495,7 +1488,7 @@ bool preguntar(HWND padre, const std::wstring& texto) {
 
 namespace {
 
-const wchar_t* kClaseColores = L"GestorAsignaturasColores";
+const wchar_t* kClaseColores = L"LisColores";
 
 const COLORREF kMuestras[] = {
     RGB(91, 157, 255),  RGB(62, 207, 142),  RGB(242, 193, 78),  RGB(255, 107, 107),
@@ -1707,7 +1700,7 @@ bool abrirEnSistema(HWND padre, const std::wstring& ruta) {
 
 namespace {
 
-const wchar_t* kClaseFormulario = L"GestorAsignaturasFormulario";
+const wchar_t* kClaseFormulario = L"LisFormulario";
 
 struct EstadoFormulario {
     std::vector<Campo>* campos = NULL;
@@ -1752,7 +1745,8 @@ std::wstring colorATextoW(COLORREF c) {
 
 COLORREF textoAColor(const std::wstring& texto, COLORREF porDefecto) {
     unsigned long rgb = 0;
-    if (!colorDesdeTexto(aUtf8(texto), rgb)) return porDefecto;
+    if (texto.size() != 7 || texto[0] != L'#') return porDefecto;
+    rgb = wcstoul(texto.c_str() + 1, NULL, 16);
     return RGB((int)((rgb >> 16) & 0xFF), (int)((rgb >> 8) & 0xFF), (int)(rgb & 0xFF));
 }
 
@@ -2286,6 +2280,8 @@ void pistaDelUltimo(std::vector<Campo>& campos, const std::wstring& pista, const
 
 bool formulario(HWND padre, const std::wstring& titulo, std::vector<Campo>& campos, const std::wstring& subtitulo,
                 Icono icono) {
+    bool dentro = false;
+    if (lis::fichaEn(padre, titulo, campos, subtitulo, dentro)) return dentro;
     registrarClaseFormulario();
 
     const int margen = 24;

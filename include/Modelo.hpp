@@ -19,6 +19,15 @@ struct Examen {
     bool esFuturo() const;      // aun no ha llegado su fecha
 };
 
+// Un tema del temario. Al estudiarlo por primera vez empieza a repasarse, cada vez mas de tarde en tarde.
+struct Tema {
+    std::string nombre;
+    int nivel = 0;                   // 0 = sin empezar; despues, cuantos repasos seguidos han ido bien
+    Fecha visto;                     // la ultima vez (anio 0 = nunca)
+    Fecha repaso;                    // cuando toca el siguiente
+    bool empezado() const { return nivel > 0; }
+};
+
 struct Asignatura {
     std::string codigo;              // "PROG2"
     std::string nombre;              // "Programacion Avanzada"
@@ -31,6 +40,12 @@ struct Asignatura {
     std::string color;               // "#5b9dff" (vacio = color automatico)
     std::string carpetaTemario;      // relativa a la carpeta del programa
     std::string carpetaPracticas;    // relativa a la carpeta del programa
+    std::string aula;                // "Aula 3.1", "Laboratorio B"
+    std::string correo;              // el de quien da la asignatura
+    std::string enlace;              // Moodle, web de la asignatura...
+    int asistencia = 0;              // % minimo de clases a las que hay que ir (0 = no se controla)
+    std::vector<Fecha> faltas;
+    std::vector<Tema> temas;
     std::vector<Examen> examenes;
 
     double ponderacionTotal() const;      // suma de ponderaciones definidas
@@ -127,6 +142,26 @@ struct Periodo {
     bool puesto() const { return desde.anio > 0 && hasta.anio > 0; }
 };
 
+// Una asignatura de otros cursos, ya cerrada.
+struct Cursada {
+    std::string nombre;
+    int creditos = 6;
+    double nota = -1;                // -1 = superada sin nota (convalidada, practicas...)
+    bool matricula = false;          // matricula de honor
+    int anio = 1;                    // en que curso de la carrera
+};
+
+// Algo con fecha que no es una prueba ni un bloque de estudio: una tutoria, una charla, un viaje.
+struct Evento {
+    int id = 0;
+    std::string titulo;
+    std::string lugar;
+    std::string asignatura;          // codigo ("" = ninguna)
+    Fecha dia;
+    int inicio = -1, minutos = 0;    // inicio -1 = todo el dia
+    std::string origen;              // de que calendario importado viene ("" = puesto a mano)
+};
+
 struct Curso {
     std::string titulo = "Mi curso";
     bool temaOscuro = true;          // preferencia de la interfaz grafica
@@ -137,6 +172,9 @@ struct Curso {
     std::vector<Tarea> tareas;
     std::vector<Bloque> bloques;
     std::vector<Sesion> sesiones;
+    std::vector<Evento> eventos;
+    std::vector<Cursada> cursadas;   // el expediente de los cursos anteriores
+    int creditosCarrera = 240;       // los que hacen falta para acabarla
 
     Asignatura* buscarPorCodigo(const std::string& codigo);
     const Asignatura* buscarPorCodigo(const std::string& codigo) const;

@@ -6,6 +6,7 @@
 #pragma once
 
 #include "Gui.hpp"
+#include "Colores.hpp"
 
 #include <gdiplus.h>
 

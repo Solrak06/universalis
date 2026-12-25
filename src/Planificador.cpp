@@ -547,6 +547,8 @@ bool choca(const Curso& curso, const Fecha& dia, int inicio, int minutos, int sa
         if (b.id != salvo && mismoDia(b.dia, dia) && b.inicio < fin && inicio < b.inicio + b.minutos) return true;
     for (const Clase& c : clasesDelDia(curso, dia))
         if (c.inicio >= 0 && c.inicio < fin && inicio < c.fin) return true;
+    for (const Evento& e : curso.eventos)
+        if (e.inicio >= 0 && e.minutos > 0 && mismoDia(e.dia, dia) && e.inicio < fin && inicio < e.inicio + e.minutos) return true;
     return false;
 }
 

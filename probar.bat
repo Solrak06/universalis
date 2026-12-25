@@ -19,20 +19,14 @@ if errorlevel 1 (echo. & echo  Hay pruebas que fallan. & pause & exit /b 1)
 if errorlevel 1 (echo. & echo  Hay pruebas que fallan. & pause & exit /b 1)
 "%PY%" profesor\pruebas\test_conexion_ia.py
 if errorlevel 1 (echo. & echo  Hay pruebas que fallan. & pause & exit /b 1)
-REM Pruebas de la musica (C++): las compila compilar.bat
-if exist "pruebas\test_musica.exe" (
-    "pruebas\test_musica.exe"
-    if errorlevel 1 (echo. & echo  Hay pruebas de la musica que fallan. & pause & exit /b 1)
-)
-REM Pruebas del planificador (C++)
-if exist "pruebas\test_plan.exe" (
-    "pruebas\test_plan.exe"
-    if errorlevel 1 (echo. & echo  Hay pruebas del planificador que fallan. & pause & exit /b 1)
-)
-REM Pruebas de deshacer y rehacer (C++)
-if exist "pruebas\test_historial.exe" (
-    "pruebas\test_historial.exe"
-    if errorlevel 1 (echo. & echo  Hay pruebas de deshacer que fallan. & pause & exit /b 1)
+REM Pruebas en C++ (planificador, deshacer, musica, expediente y calendarios): las compila compilar.bat
+set "O=%LOCALAPPDATA%\LIS\Universalis\obj"
+if not exist "%O%\test_plan.exe" set "O=obj"
+for %%P in (plan historial musica curso) do (
+    if exist "%O%\test_%%P.exe" (
+        "%O%\test_%%P.exe"
+        if errorlevel 1 (echo. & echo  Hay pruebas que fallan: %%P. & pause & exit /b 1)
+    ) else echo  [sin pasar] test_%%P: ejecuta antes compilar.bat
 )
 echo. & echo  Todas las pruebas pasan.
 if /i not "%~1"=="auto" pause

@@ -91,6 +91,7 @@ int Curso::nuevoId() const {
     int mayor = 0;
     for (const auto& t : tareas) mayor = std::max(mayor, t.id);
     for (const auto& b : bloques) mayor = std::max(mayor, b.id);
+    for (const auto& e : eventos) mayor = std::max(mayor, e.id);
     return mayor + 1;
 }
 
@@ -99,6 +100,7 @@ void Curso::cambiarCodigo(const std::string& viejo, const std::string& nuevo) {
     for (auto& t : tareas) if (t.asignatura == viejo) t.asignatura = nuevo;
     for (auto& b : bloques) if (b.asignatura == viejo) b.asignatura = nuevo;
     for (auto& s : sesiones) if (s.asignatura == viejo) s.asignatura = nuevo;
+    for (auto& e : eventos) if (e.asignatura == viejo) e.asignatura = nuevo;
 }
 
 int Curso::creditosConNota() const {

@@ -29,6 +29,7 @@
 namespace gui {
 
 // ---------------------------------------------------------------- conversion
+std::wstring& nombrePrograma();  // titulo de los avisos
 std::wstring aW(const std::string& utf8);
 std::string aUtf8(const std::wstring& texto);
 
@@ -61,7 +62,7 @@ struct Estilo {
     int fondo = 2;             // halos de color del fondo: 0 liso, 1 suaves, 2 normales, 3 intensos
     bool cristal = true;       // tarjetas con brillo, transparencia y sombra
     bool animaciones = true;   // fundidos al cambiar de pantalla
-    int barra = 0;             // barra superior: 0 negra, 1 grafito, 2 del color de acento, 3 de la paleta
+    int barra = 0;             // barra superior: 0 negra, 1 grafito, 2 del color de acento, 3 de la paleta, 4 la del menu
     bool contraste = false;    // textos secundarios y bordes mas marcados
     int anchura = 0;           // contenido de las ventanas grandes: 0 normal, 1 amplio, 2 todo el ancho
     int pomodoro = 25;         // minutos de estudio del temporizador
@@ -96,17 +97,11 @@ Tema componerTema(bool oscuro, COLORREF acento, int paleta, bool contraste);
 COLORREF tintaSobre(COLORREF fondo);
 int escalaInterfaz();
 int escalar(int medida);  // aplica la escala a una medida en pixeles
-// Mapa de memoria de 32 bits para pintar una ventana entera: GDI+ dibuja directo en el.
-// Con CreateCompatibleBitmap cada trazo obliga a copiarlo de ida y vuelta (el doble de CPU).
-HBITMAP lienzo(HDC dc, int ancho, int alto);
 HBRUSH brochaFondo();
 HBRUSH brochaPanel();
 HBRUSH brochaAlt();
 
 COLORREF mezclar(COLORREF a, COLORREF b, double t);  // t=0 -> a, t=1 -> b
-COLORREF colorDeAsignatura(const std::string& colorHex, std::size_t indice);
-COLORREF colorDeNota(double nota);       // color segun suspenso/aprobado/bien/...
-COLORREF colorDeNivel(int nivel);
 // Barra superior negra de la aplicacion.
 COLORREF colorBarraSuperior();
 
@@ -202,6 +197,10 @@ struct Campo {
     std::wstring ayuda;   // explicacion corta bajo la etiqueta
     bool opcional = false; // Numero y Fecha: se puede dejar vacio (valor "")
     std::vector<std::wstring> opciones;  // Lista: el valor es el texto de la opcion elegida
+    bool corto = false;    // Texto y Lista: comparte renglon con el siguiente, si tambien es corto
+    bool largo = false;    // Texto: varias lineas
+    bool secreto = false;  // Texto: no se ve lo que se escribe
+    std::wstring mal;      // lo que falla, en rojo debajo; se puede poner desde fuera y volver a abrir la ficha
 
     Campo() = default;
     Campo(std::wstring et, std::wstring val, Tipo t = Texto)

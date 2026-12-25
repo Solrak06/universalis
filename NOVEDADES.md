@@ -1,5 +1,36 @@
 # Novedades
 
+## 25 de diciembre de 2026
+
+### Aspecto nuevo
+
+- La ventana usa ya la **base común de los programas LIS**: mismo menú, mismo buscador, mismos avisos y mismos atajos que Vesperalis,
+  Optimizalis o Corvalis. Todo plano, sin tarjetas ni brillos, con letra propia en los títulos (Concrete, de Donald Knuth).
+- **La carta del cuatrimestre**, en Hoy: cada prueba es una estrella y cada asignatura, una constelación.
+- **El rato de estudio** es un cielo que se llena, con una estrella por minuto. `F11` lo pone a pantalla completa y, si cambias de pantalla, el reloj
+  sigue en la barra.
+- **Las fichas se abren dentro de la ventana**: asignaturas, pruebas, tareas, eventos, perfil. Si algo está mal, lo dice debajo de su campo. Fechas
+  con calendario y horas para elegir.
+- Dos temas propios, **Observatorio** (noche) y **Mediodía** (día), y Ajustes dentro de la ventana.
+
+### Funciones nuevas
+
+- **Temario con repasos**: escribe los temas o tómalos de la carpeta Temario. Al estudiar uno, Universalis te avisa cuando toca
+  repasarlo (a los 2, 5, 12, 28 y 60 días) y dice a qué ritmo hay que ir para llegar al examen.
+- **Faltas de asistencia**: cuántas llevas y cuántas te quedan en cada asignatura.
+- **Expediente** de la carrera: créditos, media sobre 10 y sobre 4, matrículas y qué nota hace falta en lo que queda. Las
+  asignaturas de otros años se pegan desde una hoja de cálculo.
+- **Calendarios `.ics`**: trae el horario de la universidad, de Google o de Outlook, y llévate tus pruebas, clases y ratos de estudio al móvil.
+  Traer dos veces el mismo no duplica nada.
+- **Eventos** propios en la semana y el calendario: el reparto de estudio no se pone encima.
+- Aula, grupo y página de cada asignatura, a un clic.
+
+### Arreglos
+
+- Los rótulos del calendario usan dos renglones cuando hay sitio.
+- El ejemplo de las tareas usa una asignatura tuya.
+- `compilar.bat`, CMake y Code::Blocks usan ya la misma lista de archivos.
+
 ## 22 de diciembre de 2026
 
 ### Más fácil de usar

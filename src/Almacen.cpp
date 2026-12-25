@@ -47,6 +47,29 @@ static js::Valor aJson(const Asignatura& a) {
     v["color"] = js::Valor(a.color);
     v["carpetaTemario"] = js::Valor(a.carpetaTemario);
     v["carpetaPracticas"] = js::Valor(a.carpetaPracticas);
+    if (!a.aula.empty()) v["aula"] = js::Valor(a.aula);
+    if (!a.correo.empty()) v["correo"] = js::Valor(a.correo);
+    if (!a.enlace.empty()) v["enlace"] = js::Valor(a.enlace);
+    if (a.asistencia) v["asistencia"] = js::Valor(a.asistencia);
+    if (!a.faltas.empty()) {
+        js::Valor f = js::Valor::array();
+        for (const Fecha& d : a.faltas) f.agregar(js::Valor(d.aTexto()));
+        v["faltas"] = f;
+    }
+    if (!a.temas.empty()) {
+        js::Valor l = js::Valor::array();
+        for (const Tema& q : a.temas) {
+            js::Valor x = js::Valor::objeto();
+            x["nombre"] = js::Valor(q.nombre);
+            if (q.nivel) {
+                x["nivel"] = js::Valor(q.nivel);
+                x["visto"] = js::Valor(q.visto.anio > 0 ? q.visto.aTexto() : std::string());
+                x["repaso"] = js::Valor(q.repaso.anio > 0 ? q.repaso.aTexto() : std::string());
+            }
+            l.agregar(x);
+        }
+        v["temas"] = l;
+    }
     js::Valor lista = js::Valor::array();
     for (const auto& e : a.examenes) lista.agregar(aJson(e));
     v["examenes"] = lista;
@@ -67,6 +90,26 @@ static Asignatura asignaturaDesdeJson(const js::Valor& v) {
     a.color = v["color"].comoCadena();
     a.carpetaTemario = v["carpetaTemario"].comoCadena();
     a.carpetaPracticas = v["carpetaPracticas"].comoCadena();
+    a.aula = v["aula"].comoCadena();
+    a.correo = v["correo"].comoCadena();
+    a.enlace = v["enlace"].comoCadena();
+    a.asistencia = v["asistencia"].comoEntero(0);
+    if (a.asistencia < 0 || a.asistencia > 100) a.asistencia = 0;
+    for (std::size_t i = 0; i < v["faltas"].tam(); ++i) {
+        Fecha f;
+        if (Fecha::desdeTexto(v["faltas"][i].comoCadena(), f)) a.faltas.push_back(f);
+    }
+    for (std::size_t i = 0; i < v["temas"].tam(); ++i) {
+        const js::Valor& x = v["temas"][i];
+        Tema q;
+        q.nombre = x["nombre"].comoCadena();
+        if (q.nombre.empty()) continue;
+        q.nivel = x["nivel"].comoEntero(0);
+        if (q.nivel < 0 || q.nivel > 9) q.nivel = 0;
+        if (!Fecha::desdeTexto(x["visto"].comoCadena(), q.visto)) q.visto = Fecha();
+        if (!Fecha::desdeTexto(x["repaso"].comoCadena(), q.repaso)) q.repaso = Fecha();
+        a.temas.push_back(q);
+    }
     const js::Valor& lista = v["examenes"];
     for (std::size_t i = 0; i < lista.tam(); ++i) {
         a.examenes.push_back(examenDesdeJson(lista[i]));
@@ -187,6 +230,55 @@ static Sesion sesionDesdeJson(const js::Valor& v) {
     return s;
 }
 
+static js::Valor aJson(const Evento& e) {
+    js::Valor v = js::Valor::objeto();
+    v["id"] = js::Valor(e.id);
+    v["titulo"] = js::Valor(e.titulo);
+    if (!e.lugar.empty()) v["lugar"] = js::Valor(e.lugar);
+    if (!e.asignatura.empty()) v["asignatura"] = js::Valor(e.asignatura);
+    v["dia"] = js::Valor(fechaOpcional(e.dia));
+    if (e.inicio >= 0) {
+        v["inicio"] = js::Valor(e.inicio);
+        v["minutos"] = js::Valor(e.minutos);
+    }
+    if (!e.origen.empty()) v["origen"] = js::Valor(e.origen);
+    return v;
+}
+
+static Evento eventoDesdeJson(const js::Valor& v) {
+    Evento e;
+    e.id = v["id"].comoEntero();
+    e.titulo = v["titulo"].comoCadena();
+    e.lugar = v["lugar"].comoCadena();
+    e.asignatura = v["asignatura"].comoCadena();
+    e.dia = leerFecha(v["dia"]);
+    e.inicio = entreLimites(v["inicio"].comoEntero(-1), -1, 24 * 60 - 1);
+    e.minutos = entreLimites(v["minutos"].comoEntero(0), 0, 24 * 60);
+    e.origen = v["origen"].comoCadena();
+    return e;
+}
+
+static js::Valor aJson(const Cursada& q) {
+    js::Valor v = js::Valor::objeto();
+    v["nombre"] = js::Valor(q.nombre);
+    v["creditos"] = js::Valor(q.creditos);
+    v["nota"] = js::Valor(q.nota);
+    if (q.matricula) v["matricula"] = js::Valor(true);
+    v["anio"] = js::Valor(q.anio);
+    return v;
+}
+
+static Cursada cursadaDesdeJson(const js::Valor& v) {
+    Cursada q;
+    q.nombre = v["nombre"].comoCadena();
+    q.creditos = entreLimites(v["creditos"].comoEntero(6), 0, 60);
+    q.nota = v["nota"].comoNumero(-1);
+    if (q.nota > 10 || q.nota < 0) q.nota = -1;
+    q.matricula = v["matricula"].comoBool(false);
+    q.anio = entreLimites(v["anio"].comoEntero(1), 1, 9);
+    return q;
+}
+
 // ------------------------------------------------------------------ ficheros
 
 bool Almacen::cargar(Curso& curso) {
@@ -239,7 +331,7 @@ bool Almacen::cargar(Curso& curso) {
     ajustes.fondo = entre(aj["fondo"].comoEntero(2), 0, 3);
     ajustes.cristal = aj["cristal"].comoBool(true);
     ajustes.animaciones = aj["animaciones"].comoBool(true);
-    ajustes.barra = entre(aj["barra"].comoEntero(0), 0, 3);
+    ajustes.barra = entre(aj["barra"].comoEntero(0), 0, 4);
     ajustes.contraste = aj["contraste"].comoBool(false);
     ajustes.anchura = entre(aj["anchura"].comoEntero(0), 0, 2);
     ajustes.pomodoro = entre(aj["pomodoro"].comoEntero(25), 5, 90);
@@ -274,6 +366,15 @@ bool Almacen::cargar(Curso& curso) {
         Sesion s = sesionDesdeJson(sesiones[i]);
         if (s.cuando.anio > 0 && s.minutos > 0) nuevo.sesiones.push_back(s);
     }
+    for (std::size_t i = 0; i < raiz["eventos"].tam(); ++i) {
+        Evento e = eventoDesdeJson(static_cast<const js::Valor&>(raiz)["eventos"][i]);
+        if (e.dia.anio > 0 && !e.titulo.empty()) nuevo.eventos.push_back(e);
+    }
+    for (std::size_t i = 0; i < raiz["cursadas"].tam(); ++i) {
+        Cursada q = cursadaDesdeJson(static_cast<const js::Valor&>(raiz)["cursadas"][i]);
+        if (!q.nombre.empty()) nuevo.cursadas.push_back(q);
+    }
+    nuevo.creditosCarrera = entreLimites(raiz["creditosCarrera"].comoEntero(240), 30, 600);
     curso = std::move(nuevo);
     return true;
 }
@@ -301,6 +402,13 @@ static void ponerDatos(js::Valor& raiz, const Curso& curso) {
     js::Valor sesiones = js::Valor::array();
     for (const auto& s : curso.sesiones) sesiones.agregar(aJson(s));
     raiz["sesiones"] = sesiones;
+    js::Valor eventos = js::Valor::array();
+    for (const Evento& e : curso.eventos) eventos.agregar(aJson(e));
+    raiz["eventos"] = eventos;
+    js::Valor cursadas = js::Valor::array();
+    for (const Cursada& q : curso.cursadas) cursadas.agregar(aJson(q));
+    raiz["cursadas"] = cursadas;
+    raiz["creditosCarrera"] = js::Valor(curso.creditosCarrera);
 }
 
 std::string Almacen::datos(const Curso& curso) {

@@ -22,18 +22,23 @@
 					<Add library="gdiplus" />
 					<Add library="oleacc" />
 					<Add library="oleaut32" />
-					<Add library="advapi32" />
-					<Add library="winmm" />
-                    <Add library="comctl32" />
+					<Add library="comctl32" />
 					<Add library="comdlg32" />
 					<Add library="shell32" />
+					<Add library="shlwapi" />
+					<Add library="windowscodecs" />
 					<Add library="ole32" />
+					<Add library="uuid" />
 					<Add library="gdi32" />
-					<Add library="user32" />
 					<Add library="msimg32" />
+					<Add library="advapi32" />
+					<Add library="winmm" />
 					<Add library="winhttp" />
 					<Add library="bcrypt" />
 					<Add library="ws2_32" />
+					<Add library="uxtheme" />
+					<Add library="dwmapi" />
+					<Add library="user32" />
 				</Linker>
 			</Target>
 			<Target title="Consola">
@@ -54,7 +59,12 @@
 		</Build>
 		<Compiler>
 			<Add option="-std=c++17" />
+			<Add option="-DUNICODE" />
+			<Add option="-D_UNICODE" />
+			<Add option="-D_WIN32_WINNT=0x0A00" />
+			<Add option="-include todo.hpp" />
 			<Add directory="include" />
+			<Add directory="lis" />
 		</Compiler>
 		<Linker>
 			<Add option="-static" />
@@ -62,81 +72,105 @@
 			<Add option="-static-libstdc++" />
 			<Add library="shell32" />
 		</Linker>
-		<Unit filename="include/Almacen.hpp" />
-		<Unit filename="include/Calendario.hpp" />
-		<Unit filename="include/ExportadorHtml.hpp" />
-		<Unit filename="include/Fecha.hpp" />
-		<Unit filename="include/Gui.hpp" />
-        <Unit filename="include/GuiProfesor.hpp" />
-        <Unit filename="src/GuiProfesor.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
-        <Unit filename="include/ProfesorUi.hpp" />
-        <Unit filename="src/GuiProfesorEstudio.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
-        <Unit filename="src/GuiProfesorHerramientas.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
-        <Unit filename="include/GuiAjustes.hpp" />
-        <Unit filename="include/Musica.hpp" />
-        <Unit filename="src/GuiAjustes.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
-        <Unit filename="src/GuiProfesorEnfoque.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
-        <Unit filename="src/GuiProfesorComandos.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
-        <Unit filename="src/GuiProfesorTemario.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
-        <Unit filename="src/GuiProfesorAmbiente.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
-        <Unit filename="src/GuiPanel.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
-        <Unit filename="src/GuiPanelSemana.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
-        <Unit filename="src/GuiPanelNotas.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
-        <Unit filename="src/GuiPanelDatos.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
-        <Unit filename="src/GuiPanelBuscar.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
-        <Unit filename="src/GuiAccesible.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
-        <Unit filename="src/Spotify.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
-        <Unit filename="src/Musica.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
-        <Unit filename="include/ProfesorMotor.hpp" />
-        <Unit filename="src/ProfesorMotor.cpp"><Option compilerVar="CPP" /><Option target="Interfaz grafica" /></Unit>
-		<Unit filename="include/PanelUi.hpp" />
-		<Unit filename="include/Accesible.hpp" />
-		<Unit filename="include/Historial.hpp" />
-		<Unit filename="include/Planificador.hpp" />
-		<Unit filename="include/Json.hpp" />
-		<Unit filename="include/Modelo.hpp" />
-		<Unit filename="include/Rutas.hpp" />
-		<Unit filename="include/Utilidades.hpp" />
-		<Unit filename="src/Almacen.cpp">
-			<Option compilerVar="CPP" />
+		<Unit filename="lis/Dibujo.cpp">
+			<Option target="Interfaz grafica" />
 		</Unit>
-		<Unit filename="src/Calendario.cpp">
-			<Option compilerVar="CPP" />
+		<Unit filename="lis/Ventana.cpp">
+			<Option target="Interfaz grafica" />
 		</Unit>
-		<Unit filename="src/ExportadorHtml.cpp">
-			<Option compilerVar="CPP" />
+		<Unit filename="lis/Iconos.cpp">
+			<Option target="Interfaz grafica" />
 		</Unit>
-		<Unit filename="src/Fecha.cpp">
-			<Option compilerVar="CPP" />
+		<Unit filename="lis/Ficha.cpp">
+			<Option target="Interfaz grafica" />
 		</Unit>
-		<Unit filename="src/Json.cpp">
-			<Option compilerVar="CPP" />
+		<Unit filename="lis/GuiUtil.cpp">
+			<Option target="Interfaz grafica" />
 		</Unit>
-		<Unit filename="src/Modelo.cpp">
-			<Option compilerVar="CPP" />
+		<Unit filename="lis/GuiAccesible.cpp">
+			<Option target="Interfaz grafica" />
 		</Unit>
-		<Unit filename="src/Planificador.cpp">
-			<Option compilerVar="CPP" />
+		<Unit filename="src/Json.cpp" />
+		<Unit filename="src/Fecha.cpp" />
+		<Unit filename="src/Rutas.cpp" />
+		<Unit filename="src/Modelo.cpp" />
+		<Unit filename="src/Almacen.cpp" />
+		<Unit filename="src/Utilidades.cpp" />
+		<Unit filename="src/Calendario.cpp" />
+		<Unit filename="src/ExportadorHtml.cpp" />
+		<Unit filename="src/Planificador.cpp" />
+		<Unit filename="src/Expediente.cpp" />
+		<Unit filename="src/Ics.cpp" />
+		<Unit filename="src/GuiMain.cpp">
+			<Option target="Interfaz grafica" />
 		</Unit>
-		<Unit filename="src/Rutas.cpp">
-			<Option compilerVar="CPP" />
+		<Unit filename="src/GuiPanel.cpp">
+			<Option target="Interfaz grafica" />
 		</Unit>
-		<Unit filename="src/Utilidades.cpp">
-			<Option compilerVar="CPP" />
+		<Unit filename="src/GuiPanelHoy.cpp">
+			<Option target="Interfaz grafica" />
+		</Unit>
+		<Unit filename="src/GuiPanelCarta.cpp">
+			<Option target="Interfaz grafica" />
+		</Unit>
+		<Unit filename="src/GuiPanelFoco.cpp">
+			<Option target="Interfaz grafica" />
+		</Unit>
+		<Unit filename="src/GuiPanelSemana.cpp">
+			<Option target="Interfaz grafica" />
+		</Unit>
+		<Unit filename="src/GuiPanelNotas.cpp">
+			<Option target="Interfaz grafica" />
+		</Unit>
+		<Unit filename="src/GuiPanelExpediente.cpp">
+			<Option target="Interfaz grafica" />
+		</Unit>
+		<Unit filename="src/GuiPanelDatos.cpp">
+			<Option target="Interfaz grafica" />
+		</Unit>
+		<Unit filename="src/GuiPanelBuscar.cpp">
+			<Option target="Interfaz grafica" />
+		</Unit>
+		<Unit filename="src/Colores.cpp">
+			<Option target="Interfaz grafica" />
+		</Unit>
+		<Unit filename="src/GuiProfesor.cpp">
+			<Option target="Interfaz grafica" />
+		</Unit>
+		<Unit filename="src/GuiProfesorEstudio.cpp">
+			<Option target="Interfaz grafica" />
+		</Unit>
+		<Unit filename="src/GuiProfesorHerramientas.cpp">
+			<Option target="Interfaz grafica" />
+		</Unit>
+		<Unit filename="src/GuiProfesorEnfoque.cpp">
+			<Option target="Interfaz grafica" />
+		</Unit>
+		<Unit filename="src/GuiProfesorComandos.cpp">
+			<Option target="Interfaz grafica" />
+		</Unit>
+		<Unit filename="src/GuiProfesorTemario.cpp">
+			<Option target="Interfaz grafica" />
+		</Unit>
+		<Unit filename="src/GuiProfesorAmbiente.cpp">
+			<Option target="Interfaz grafica" />
+		</Unit>
+		<Unit filename="src/GuiAjustes.cpp">
+			<Option target="Interfaz grafica" />
+		</Unit>
+		<Unit filename="src/Musica.cpp">
+			<Option target="Interfaz grafica" />
+		</Unit>
+		<Unit filename="src/ProfesorMotor.cpp">
+			<Option target="Interfaz grafica" />
+		</Unit>
+		<Unit filename="src/Spotify.cpp">
+			<Option target="Interfaz grafica" />
 		</Unit>
 		<Unit filename="src/main.cpp">
-			<Option compilerVar="CPP" />
 			<Option target="Consola" />
 		</Unit>
-		<Unit filename="src/GuiMain.cpp">
-			<Option compilerVar="CPP" />
-			<Option target="Interfaz grafica" />
-		</Unit>
-		<Unit filename="src/GuiUtil.cpp">
-			<Option compilerVar="CPP" />
-			<Option target="Interfaz grafica" />
-		</Unit>
-		<Unit filename="gestor.rc">
+		<Unit filename="recursos/universalis.rc">
 			<Option compilerVar="WINDRES" />
 			<Option target="Interfaz grafica" />
 		</Unit>
