@@ -38,6 +38,7 @@ if(WIN32)
         lis/Ficha.cpp
         lis/GuiUtil.cpp
         lis/GuiAccesible.cpp
+        lis/Agenda.cpp
         src/GuiMain.cpp
         src/GuiPanel.cpp
         src/GuiPanelHoy.cpp

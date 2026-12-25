@@ -37,10 +37,13 @@ Historial g_historial;
 Almacen* g_almacen = NULL;
 HWND g_principal = NULL;
 
+void dejarAgenda() { lis::dejarAgenda(rutas::unir(rutas::directorioDelEjecutable(), "datos"), plan::agendaDe(g_curso, Fecha::hoy())); }
+
 void guardar() {
     if (!panel::estado().capturaEn.empty()) return;  // las capturas de prueba no tocan los datos
     if (g_almacen && !g_almacen->guardar(g_curso))
         gui::avisarError(g_principal, L"No se pudieron guardar los datos:\n" + gui::aW(g_almacen->ultimoError()));
+    dejarAgenda();
 }
 
 std::wstring fechaCampo(const Fecha& f) {  // como la espera el formulario ("" = sin fecha)
@@ -1103,11 +1106,13 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int mostrar) {
     int seccion = -1, estilo = -1, letra = 0, tw = 0, th = 0, numArgs = 0;
     std::string profesorDe;
     std::vector<std::wstring> sueltos;
+    std::wstring linea;  // --apuntar «memoria el viernes»: se apunta y se acaba, sin ventana (lo usa Lis)
     LPWSTR* args = CommandLineToArgvW(GetCommandLineW(), &numArgs);
     for (int i = 1; args && i < numArgs; ++i) {
         const std::wstring a = args[i];
         const bool mas = i + 1 < numArgs;
         if (a == L"--contraste") gui::forzarContraste(true);  // como con un tema de contraste de Windows, para probarlo
+        else if (a == L"--apuntar" && mas) linea = args[++i];
         else if (a == L"--seccion" && mas) seccion = std::max(0, std::min((int)panel::S_AJUSTES, _wtoi(args[++i])));
         else if (a == L"--profesor" && mas) profesorDe = gui::aUtf8(args[++i]);  // abre el Profesor de esa asignatura
         else if (a == L"--captura" && mas) p.capturaEn = args[++i];
@@ -1130,6 +1135,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int mostrar) {
     const HANDLE unico = CreateMutexW(NULL, TRUE, clase.c_str());
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
         if (const HWND w = FindWindowW(clase.c_str(), NULL)) {
+            if (!linea.empty()) return lis::pasarRecado(w, linea);
             if (IsIconic(w)) ShowWindow(w, SW_RESTORE);
             SetForegroundWindow(w);
             lis::pasarArchivos(w, sueltos);
@@ -1139,7 +1145,16 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int mostrar) {
 
     Almacen almacen(rutas::unir(rutas::directorioDelEjecutable(), "datos/asignaturas.json"));
     g_almacen = &almacen;
-    if (!almacen.cargar(g_curso)) {
+    const bool habia = rutas::existe(almacen.ruta());
+    const bool leido = almacen.cargar(g_curso);
+    if (!linea.empty()) {  // 0, apuntado; 3, no se entiende; 4, no se puede guardar
+        std::string que;
+        if (!habia || !leido || !plan::apuntarTarea(g_curso, gui::aUtf8(linea), Fecha::hoy(), que)) return 3;
+        if (!almacen.guardar(g_curso)) return 4;
+        dejarAgenda();
+        return 0;
+    }
+    if (!leido) {
         MessageBoxW(NULL, (L"No se pudo leer el fichero de datos:\n" + gui::aW(almacen.ultimoError()) + L"\n\nSe abrirá con los datos iniciales.").c_str(), L"Universalis",
                     MB_OK | MB_ICONWARNING);
         g_curso = Almacen::cursoDeEjemplo();
@@ -1170,7 +1185,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int mostrar) {
     p.ui.comandosEjemplo = L"Busca una asignatura, una tarea o qué hacer";
     p.ui.comandosMas = L"Escribe para buscar en todo";
     panel::refrescar(true);
-    if (p.capturaEn.empty()) leerActividadDelProfesor();
+    if (p.capturaEn.empty()) leerActividadDelProfesor(), dejarAgenda();
     if (seccion >= 0) panel::irA((panel::Seccion)seccion);
     if (!sueltos.empty()) p.soltar(sueltos);
     for (std::size_t k = 0; k < g_curso.asignaturas.size() && !profesorDe.empty(); ++k)

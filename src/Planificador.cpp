@@ -761,4 +761,67 @@ Dia suma(const Actividad& a, const Fecha& desde, const Fecha& hasta) {
     return t;
 }
 
+lis::Agenda agendaDe(const Curso& curso, const Fecha& hoy) {
+    lis::Agenda a;
+    const long n = hoy.numeroDeDia(), hasta = n + lis::DIAS_AGENDA;
+    a.programa = "Universalis", a.dia = n;
+    auto cabe = [&](const Fecha& f) { return f.anio > 0 && f.numeroDeDia() >= n && f.numeroDeDia() <= hasta; };
+    auto nombre = [&](const std::string& codigo) {
+        const Asignatura* s = curso.buscarPorCodigo(codigo);
+        return s ? s->nombre : codigo;
+    };
+    auto poner = [&](long dia, const std::string& h, const std::string& fin, const std::string& texto, const std::string& sub, const char* clase, bool hecha = false,
+                     bool importante = false) {
+        lis::Cosa q;
+        q.dia = dia, q.hora = h, q.fin = fin, q.texto = texto, q.sub = sub, q.clase = clase, q.hecha = hecha, q.importante = importante;
+        a.cosas.push_back(q);
+    };
+    for (int i = 0; i <= lis::DIAS_AGENDA; ++i) {
+        const Fecha f = sumarDias(soloDia(hoy), i);
+        for (const Clase& c : clasesDelDia(curso, f)) {
+            const Asignatura& s = curso.asignaturas[c.asignatura];
+            poner(n + i, c.inicio < 0 ? "" : hora(c.inicio), c.fin < 0 ? "" : hora(c.fin), s.nombre, s.aula.empty() ? "Clase" : "Clase, " + s.aula, "clase");
+        }
+    }
+    for (const Asignatura& s : curso.asignaturas)
+        for (const Examen& e : s.examenes)
+            if (cabe(e.fecha)) poner(e.fecha.numeroDeDia(), e.fecha.tieneHora() ? hora(ahoraEnMinutos(e.fecha)) : "", "", e.nombre, s.nombre, "prueba", false, true);
+    for (const Tarea& t : curso.tareas) {
+        const bool hechaHoy = t.hecha && t.hechaEl.anio > 0 && t.hechaEl.numeroDeDia() == n;
+        if (!t.tieneFecha() || t.fecha.numeroDeDia() > hasta || (t.hecha && !hechaHoy)) continue;
+        poner(t.fecha.numeroDeDia(), "", "", t.texto, t.asignatura.empty() ? "" : nombre(t.asignatura), "tarea", t.hecha, t.importante);
+    }
+    int porHacer = 0;
+    for (const Bloque& b : curso.bloques)
+        if (cabe(b.dia)) {
+            const std::string s = nombre(b.asignatura);
+            poner(b.dia.numeroDeDia(), hora(b.inicio), hora(b.inicio + b.minutos), s.empty() ? b.que : s, s.empty() || b.que.empty() ? "Estudio" : b.que, "estudio", b.hecho);
+            if (b.dia.numeroDeDia() == n && !b.hecho) porHacer += b.minutos;
+        }
+    for (const Evento& e : curso.eventos)
+        if (cabe(e.dia)) poner(e.dia.numeroDeDia(), e.inicio < 0 ? "" : hora(e.inicio), e.inicio < 0 || e.minutos <= 0 ? "" : hora(e.inicio + e.minutos), e.titulo, e.lugar, "fecha");
+    std::stable_sort(a.cosas.begin(), a.cosas.end(), [](const lis::Cosa& x, const lis::Cosa& y) { return x.dia != y.dia ? x.dia < y.dia : x.hora < y.hora; });
+    const std::vector<Prueba> v = pruebasPorDelante(curso, hoy);
+    if (!v.empty()) {
+        const Asignatura& s = curso.asignaturas[v[0].asignatura];
+        a.cifra = v[0].dias == 0 ? "Examen hoy" : v[0].dias == 1 ? "Examen mañana" : "Examen en " + std::to_string(v[0].dias) + " días";
+        a.sub = s.examenes[v[0].examen].nombre + " de " + s.nombre;
+    }
+    if (porHacer) a.sub += (a.sub.empty() ? "" : ". ") + ("Hoy, " + duracion(porHacer) + " de estudio");
+    return a;
+}
+
+bool apuntarTarea(Curso& curso, const std::string& texto, const Fecha& hoy, std::string& que) {
+    Tarea t = leerTarea(texto, curso, hoy);
+    if (t.texto.empty()) return false;
+    t.id = curso.nuevoId();
+    curso.tareas.push_back(t);
+    que = t.texto;
+    if (t.tieneFecha()) {
+        const long d = hoy.diasHasta(t.fecha);
+        que += d == 0 ? ", hoy" : d == 1 ? ", mañana" : ", el " + std::to_string(t.fecha.dia) + " de " + Fecha::nombreMes(t.fecha.mes);
+    }
+    return true;
+}
+
 }  // namespace plan

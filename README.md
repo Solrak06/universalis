@@ -233,6 +233,14 @@ En el primer arranque, si no existe el fichero de datos, se carga un curso de ej
 tres asignaturas para que veas cómo funciona. Todo se guarda automáticamente al salir y
 después de cada cambio.
 
+## Con los demás programas LIS
+
+La ventana deja en `datos/agenda.json` las clases, las pruebas, las tareas y el estudio de los próximos 45 días. Lo lee Lis, la portada de la
+familia, que lo junta con las tareas de Vesperalis y los recibos de Monetalis. Las notas no salen.
+
+Con `--apuntar "memoria de Redes el lunes"` se apunta una tarea sin abrir la ventana, o se pasa a la que ya esté abierta. Devuelve 0 si la ha
+apuntado, 3 si no la entiende o no hay curso todavía, y 4 si en ese momento no puede.
+
 ## Qué hace cada pantalla
 
 | Opción | Contenido |

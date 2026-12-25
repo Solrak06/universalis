@@ -72,6 +72,9 @@
 			<Add option="-static-libstdc++" />
 			<Add library="shell32" />
 		</Linker>
+		<Unit filename="lis/Agenda.cpp">
+			<Option target="Interfaz grafica" />
+		</Unit>
 		<Unit filename="lis/Dibujo.cpp">
 			<Option target="Interfaz grafica" />
 		</Unit>

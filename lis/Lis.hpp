@@ -115,6 +115,7 @@ struct Programa {
     virtual bool raton(UINT, POINT) { return false; }
     virtual bool rueda(POINT, int) { return false; }                  // true: debajo hay algo que se mueve por su cuenta
     virtual void soltar(const std::vector<std::wstring>&) {}          // archivos arrastrados a la ventana, o con los que se abre el programa
+    virtual bool recado(const std::wstring&) { return false; }         // una linea que llega de Lis: «12,50 cena». false: no la quiere
     virtual bool marca(HDC, RECT) { return false; }                   // el dibujo del programa en la barra; si no, su inicial
     virtual int pintarEnBarra(HDC, RECT) { return 0; }                // algo suyo en la barra, pegado a la derecha del hueco; devuelve su ancho
     virtual bool pegar() { return false; }                            // Ctrl+V fuera de un campo
@@ -222,6 +223,7 @@ int etiqueta(Estado* s, HDC dc, int x, int y, const std::wstring& t, COLORREF c)
 void interruptor(Estado* s, HDC dc, int x, int y, bool activo, const std::wstring& t, int accion, int dato = 0, const std::wstring& nombre = L"");
 // Pasa archivos a la ventana que ya esta abierta (llegan a soltar)
 void pasarArchivos(HWND w, const std::vector<std::wstring>& rutas);
+int pasarRecado(HWND w, const std::wstring& t);  // una linea para apuntar (llega a recado): 0, apuntada; 2, cerrado con clave; 3, no la entiende; 4, ahora no puede
 void casilla(Estado* s, HDC dc, RECT r, bool marcada, COLORREF c = CLR_INVALID);
 void barra(HDC dc, RECT r, double fraccion, COLORREF color);
 void tarjeta(Estado* s, HDC dc, const RECT& r);

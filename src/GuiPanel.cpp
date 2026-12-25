@@ -539,6 +539,13 @@ bool Panel::raton(UINT msg, POINT pt) {
     return semanaRaton(this, msg, pt) || notasRaton(this, msg, pt);
 }
 
+bool Panel::recado(const std::wstring& t) {  // una tarea que llega de Lis con la ventana ya abierta
+    std::string que;
+    if (!plan::apuntarTarea(app::curso(), gui::aUtf8(t), Fecha::hoy(), que)) return false;
+    app::guardar(L"Apuntado: " + gui::aW(que));
+    return true;
+}
+
 void Panel::soltar(const std::vector<std::wstring>& rutas) {
     for (const std::wstring& r : rutas) {
         const std::wstring ext = r.size() > 4 ? sinTildes(r.substr(r.size() - 4)) : L"";

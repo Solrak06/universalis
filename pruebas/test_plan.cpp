@@ -277,8 +277,35 @@ static void guardado() {
     ESPERA(ids.size() == d.bloques.size() + 1);
 }
 
+static void agenda() {  // lo que lee Lis
+    Curso c = curso();
+    const Fecha hoy = F("2026-12-21");
+    std::string que;
+    const std::size_t antes = c.tareas.size();
+    ESPERA(plan::apuntarTarea(c, "memoria de SOA el viernes!", hoy, que) && c.tareas.size() == antes + 1 && que.find(", el 25 de diciembre") != std::string::npos);
+    ESPERA(!plan::apuntarTarea(c, "", hoy, que));
+    Evento e;
+    e.titulo = "Tutoría", e.lugar = "Despacho 12", e.dia = F("2026-12-22"), e.inicio = 10 * 60 + 30, e.minutos = 30;
+    c.eventos.push_back(e);
+    Bloque b;
+    b.que = "Repaso", b.asignatura = c.asignaturas[0].codigo, b.dia = hoy, b.inicio = 17 * 60, b.minutos = 90;
+    c.bloques.push_back(b);
+    const lis::Agenda a = plan::agendaDe(c, hoy);
+    int clases = 0, citas = 0, tareas = 0, estudio = 0;
+    long ultimo = 0;
+    for (const lis::Cosa& q : a.cosas) {
+        ESPERA(q.dia >= ultimo && !q.texto.empty());
+        ultimo = q.dia;
+        clases += q.clase == "clase", tareas += q.clase == "tarea", estudio += q.clase == "estudio";
+        citas += q.clase == "fecha" && q.hora == "10:30" && q.fin == "11:00" && q.sub == "Despacho 12";
+    }
+    ESPERA(clases > 0 && citas == 1 && tareas >= 1 && estudio >= 1);
+    ESPERA(a.programa == "Universalis" && a.dia == hoy.numeroDeDia() && a.sub.find("1 h 30 min de estudio") != std::string::npos);
+}
+
 int main() {
     fechas();
+    agenda();
     clases();
     tareas();
     notas();

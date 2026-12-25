@@ -795,6 +795,8 @@ void pintarLado(Estado* s, HDC dc, RECT lado) {
 }
 
 const ULONG_PTR ARCHIVOS = 0x4C495331;  // «LIS1»
+const ULONG_PTR RECADO = 0x4C495332;    // «LIS2»: una linea para apuntar
+const LRESULT HECHO = 7, CERRADO_CON_CLAVE = 8, AHORA_NO = 9;  // lo que contesta
 
 void pintarBarraTitulo(Estado* s, HDC dc, RECT b) {
     const gui::Tema& tm = gui::tema();
@@ -1245,6 +1247,12 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         }
         case WM_COPYDATA: {
             const COPYDATASTRUCT* c = (const COPYDATASTRUCT*)lp;
+            if (c && c->dwData == RECADO && c->lpData && c->cbData && c->cbData <= 4000 && c->cbData % sizeof(wchar_t) == 0) {
+                const std::wstring t((const wchar_t*)c->lpData, c->cbData / sizeof(wchar_t));
+                if (s->prog->bloqueado()) return CERRADO_CON_CLAVE;
+                if (s->ficha) return AHORA_NO;
+                return s->prog->recado(t) ? HECHO : FALSE;
+            }
             if (!c || c->dwData != ARCHIVOS || !c->lpData || c->cbData > 4000000 || c->cbData % sizeof(wchar_t)) return FALSE;
             std::vector<std::wstring> rutas(1);
             const wchar_t* t = (const wchar_t*)c->lpData;
@@ -1441,6 +1449,14 @@ void pasarArchivos(HWND w, const std::vector<std::wstring>& rutas) {
     COPYDATASTRUCT c = {ARCHIVOS, (DWORD)(t.size() * sizeof(wchar_t)), &t[0]};
     DWORD_PTR r = 0;
     if (!t.empty()) SendMessageTimeoutW(w, WM_COPYDATA, 0, (LPARAM)&c, SMTO_ABORTIFHUNG, 5000, &r);
+}
+
+int pasarRecado(HWND w, const std::wstring& t) {
+    COPYDATASTRUCT c = {RECADO, (DWORD)(t.size() * sizeof(wchar_t)), (void*)t.data()};
+    DWORD_PTR r = 0;
+    if (t.empty()) return 3;
+    if (!SendMessageTimeoutW(w, WM_COPYDATA, 0, (LPARAM)&c, SMTO_ABORTIFHUNG, 5000, &r)) return 4;
+    return r == HECHO ? 0 : r == CERRADO_CON_CLAVE ? 2 : r == AHORA_NO ? 4 : 3;
 }
 
 HWND abrirVentana(Estado* s, Programa* p, const wchar_t* clase, int idIcono, const WINDOWPLACEMENT* donde, int mostrar) {

@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "Agenda.hpp"
 #include "Json.hpp"
 #include "Modelo.hpp"
 
@@ -104,5 +105,11 @@ Actividad actividad(const Curso& curso, const js::Valor& resumen, const std::str
 int racha(const Actividad& a, const Fecha& hoy);         // dias seguidos hasta hoy (o hasta ayer)
 int mejorRacha(const Actividad& a);
 Dia suma(const Actividad& a, const Fecha& desde, const Fecha& hasta);  // los dos incluidos
+
+// ------------------------------------------------------------------ agenda
+// Clases, pruebas, tareas, ratos de estudio y citas de aqui a unas semanas, para Lis.
+lis::Agenda agendaDe(const Curso& curso, const Fecha& hoy);
+// Una tarea escrita en una linea, desde fuera. false: no dice nada
+bool apuntarTarea(Curso& curso, const std::string& texto, const Fecha& hoy, std::string& que);
 
 }  // namespace plan

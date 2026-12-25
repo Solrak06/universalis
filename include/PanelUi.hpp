@@ -198,6 +198,7 @@ struct Panel : lis::Programa {
     void campoCambia(int id) override;
     bool raton(UINT msg, POINT pt) override;
     void soltar(const std::vector<std::wstring>& rutas) override;
+    bool recado(const std::wstring& t) override;
     bool marca(HDC dc, RECT r) override;
     void segundo() override;
     bool mensaje(UINT msg, WPARAM wp, LPARAM lp) override;
