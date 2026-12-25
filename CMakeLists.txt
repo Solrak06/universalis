@@ -39,6 +39,8 @@ if(WIN32)
         lis/GuiUtil.cpp
         lis/GuiAccesible.cpp
         lis/Agenda.cpp
+        lis/Movil.cpp
+        src/Telefono.cpp
         src/GuiMain.cpp
         src/GuiPanel.cpp
         src/GuiPanelHoy.cpp
@@ -63,7 +65,7 @@ if(WIN32)
         src/Spotify.cpp
         recursos/universalis.rc
     )
-    target_link_libraries(gestor_gui PRIVATE gdiplus oleacc oleaut32 comctl32 comdlg32 shell32 shlwapi windowscodecs ole32 uuid gdi32 msimg32 advapi32 winmm winhttp bcrypt ws2_32 uxtheme dwmapi user32)
+    target_link_libraries(gestor_gui PRIVATE gdiplus oleacc oleaut32 comctl32 comdlg32 shell32 shlwapi windowscodecs ole32 uuid gdi32 msimg32 advapi32 winmm winhttp bcrypt ws2_32 iphlpapi uxtheme dwmapi user32)
 endif()
 
 foreach(destino gestor_asignaturas gestor_gui)

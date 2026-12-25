@@ -155,7 +155,7 @@ bool anadir(Asignatura& a, const std::vector<std::string>& nombres) {
 namespace asistencia {
 
 namespace {
-bool vacaciones(const Fecha& d) { return (d.mes == 12 && d.dia >= 24) || (d.mes == 1 && d.dia <= 6); }
+bool vacaciones(const Fecha& d) { return !plan::diaSinClase(d).empty(); }
 
 // Los dias de la semana en que hay clase: los de las horas y los marcados a mano
 bool tocaClase(const Asignatura& a, int diaSemana) {

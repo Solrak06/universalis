@@ -6,12 +6,12 @@ CXX = g++
 O ?= obj
 OPT ?= -O2
 CXXFLAGS = -std=c++17 $(OPT) -Wall -Wextra -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0A00 -Iinclude -Ilis
-LIBS = -static -static-libgcc -static-libstdc++ -lgdiplus -loleacc -loleaut32 -lcomctl32 -lcomdlg32 -lshell32 -lshlwapi -lwindowscodecs -lole32 -luuid -lgdi32 -lmsimg32 -ladvapi32 -lwinmm -lwinhttp -lbcrypt -lws2_32 -luxtheme -ldwmapi -luser32
-LIS = Dibujo Ventana Iconos Ficha GuiUtil GuiAccesible Agenda
+LIBS = -static -static-libgcc -static-libstdc++ -lgdiplus -loleacc -loleaut32 -lcomctl32 -lcomdlg32 -lshell32 -lshlwapi -lwindowscodecs -lole32 -luuid -lgdi32 -lmsimg32 -ladvapi32 -lwinmm -lwinhttp -lbcrypt -lws2_32 -liphlpapi -luxtheme -ldwmapi -luser32
+LIS = Dibujo Ventana Iconos Ficha GuiUtil GuiAccesible Agenda Movil
 NUCLEO = Json Fecha Rutas Modelo Almacen Utilidades Calendario ExportadorHtml Planificador Expediente Ics
 APP = GuiMain GuiPanel GuiPanelHoy GuiPanelCarta GuiPanelFoco GuiPanelSemana GuiPanelNotas GuiPanelExpediente GuiPanelDatos GuiPanelBuscar Colores \
  GuiProfesor GuiProfesorEstudio GuiProfesorHerramientas GuiProfesorEnfoque GuiProfesorComandos GuiProfesorTemario GuiProfesorAmbiente \
- GuiAjustes Musica ProfesorMotor Spotify
+ GuiAjustes Musica ProfesorMotor Spotify Telefono
 EXE ?= gestor_gui.exe
 CON ?= gestor_asignaturas.exe
 
@@ -42,7 +42,7 @@ $(O)/recursos.res: recursos/universalis.rc $(wildcard recursos/* recursos/letras
 $(O)/test_%.exe: pruebas/test_%.cpp $(LIS:%=$(O)/%.o) $(NUCLEO:%=$(O)/%.o) $(O)/Musica.o $(O)/Colores.o
 	$(CXX) $(CXXFLAGS) -I$(O) -include todo.hpp -o $@ $^ $(LIBS)
 
-PRUEBAS = plan historial musica curso
+PRUEBAS = plan historial musica curso movil
 pruebas-exe: $(PRUEBAS:%=$(O)/test_%.exe)
 pruebas: $(PRUEBAS:%=pasa-%)
 pasa-%: $(O)/test_%.exe

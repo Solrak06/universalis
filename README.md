@@ -49,6 +49,19 @@ ratos hechos ni los que has puesto tú, y se respetan las clases y los eventos.
 **La barra de la nota.** En el color de la asignatura, los puntos que ya tienes; más tenue, los que están en juego; en gris, los
 perdidos. La raya vertical es tu objetivo.
 
+## En el móvil
+
+El icono del teléfono, arriba en la ventana (o Ctrl+F, «Usar en el móvil»), enseña un código QR. Se escanea con la cámara y se
+abre una versión sencilla en el navegador, sin instalar nada.
+
+Trae el día (clases, tareas, repasos y próximas pruebas), test rápidos, «Mis fallos» y tarjetas del Profesor, un cronómetro que apunta
+el rato en el ordenador y las notas. En **Apuntes** se hacen fotos y llegan juntas como un PDF a la carpeta Temario o Prácticas.
+
+- Hace falta que el móvil esté en **la misma wifi** y que el programa siga abierto. La primera vez Windows pregunta si deja pasar
+  la conexión: hay que permitirla en redes privadas. En la wifi de una universidad o un bar no suele funcionar, y es mejor no usarlo.
+- El QR lleva una clave nueva cada vez y se apaga al cerrar el programa o tras una hora sin uso. No pasa por internet, pero dentro
+  de tu wifi va sin cifrar: úsalo en casa.
+
 ## El profesor
 
 **Profesor**, en el menú, abre un tutor de la asignatura elegida que trabaja solo con su

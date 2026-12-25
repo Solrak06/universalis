@@ -91,18 +91,18 @@ static void temas() {
 static void faltas() {
     Curso c;
     c.periodos[0].desde = F("2026-09-07");  // lunes
-    c.periodos[0].hasta = F("2026-12-18");
+    c.periodos[0].hasta = F("2026-12-18");  // quince lunes, y el 12 de octubre es fiesta
     c.asignaturas.push_back(A("SO", 1, "L"));
     c.asignaturas.push_back(A("CU", 1, "", "X 15-17, V 9:30-11"));
     Asignatura& a = c.asignaturas[0];
     asistencia::Cuenta q = asistencia::cuenta(c, 0, F("2026-09-21"));
-    ESPERA(q.total == 15 && q.dadas == 3 && q.faltas == 0 && q.permitidas == -1 && q.quedan() == -1);
+    ESPERA(q.total == 14 && q.dadas == 3 && q.faltas == 0 && q.permitidas == -1 && q.quedan() == -1);
     a.asistencia = 80;
-    ESPERA(asistencia::cuenta(c, 0, F("2026-09-21")).permitidas == 3);
+    ESPERA(asistencia::cuenta(c, 0, F("2026-09-21")).permitidas == 2);
     asistencia::cambiar(a, F("2026-09-14"));
     asistencia::cambiar(a, F("2026-09-07"));
     q = asistencia::cuenta(c, 0, F("2026-09-21"));
-    ESPERA(q.faltas == 2 && q.quedan() == 1 && cerca(q.porcentaje(), 33.333));
+    ESPERA(q.faltas == 2 && q.quedan() == 0 && cerca(q.porcentaje(), 33.333));
     ESPERA(a.faltas[0] == F("2026-09-07") && asistencia::falto(a, F("2026-09-14")));
     asistencia::cambiar(a, F("2026-09-14"));
     ESPERA(!asistencia::falto(a, F("2026-09-14")) && a.faltas.size() == 1);

@@ -216,9 +216,26 @@ int cuatriActual(const Curso& curso, const Fecha& dia) {
     return dia.numeroDeDia() < periodoDeClases(curso, 2, dia).desde.numeroDeDia() ? 1 : 2;
 }
 
+std::string diaSinClase(const Fecha& f) {
+    if ((f.mes == 12 && f.dia >= 24) || (f.mes == 1 && f.dia <= 6)) return "Vacaciones de Navidad";
+    static const struct { int mes, dia; const char* nombre; } FIJOS[] = {
+        {5, 1, "Día del Trabajo"}, {8, 15, "La Asunción"}, {10, 12, "Fiesta Nacional"}, {11, 1, "Todos los Santos"}, {12, 6, "Día de la Constitución"}, {12, 8, "La Inmaculada"}};
+    for (const auto& q : FIJOS)
+        if (f.mes == q.mes && f.dia == q.dia) return q.nombre;
+    // Domingo de Pascua (calendario gregoriano, algoritmo de Meeus)
+    const int a = f.anio % 19, b = f.anio / 100, c = f.anio % 100, h = (19 * a + b - b / 4 - (b - (b + 8) / 25 + 1) / 3 + 15) % 30, l = (32 + 2 * (b % 4) + 2 * (c / 4) - h - c % 4) % 7,
+              m = (a + 11 * h + 22 * l) / 451;
+    Fecha pascua;
+    pascua.anio = f.anio;
+    pascua.mes = (h + l - 7 * m + 114) / 31;
+    pascua.dia = (h + l - 7 * m + 114) % 31 + 1;
+    const long falta = f.numeroDeDia() - pascua.numeroDeDia();
+    return falta >= -6 && falta <= 1 ? "Semana Santa" : "";
+}
+
 std::vector<Clase> clasesDelDia(const Curso& curso, const Fecha& dia) {
     std::vector<Clase> lista;
-    if ((dia.mes == 12 && dia.dia >= 24) || (dia.mes == 1 && dia.dia <= 6)) return lista;  // vacaciones de Navidad
+    if (!diaSinClase(dia).empty()) return lista;
     const int d = dia.diaSemana();
     for (std::size_t i = 0; i < curso.asignaturas.size(); ++i) {
         const Asignatura& a = curso.asignaturas[i];

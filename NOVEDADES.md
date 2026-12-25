@@ -2,6 +2,14 @@
 
 ## 25 de diciembre de 2026
 
+### En el móvil
+
+- **Un QR en la barra de la ventana** abre en el teléfono una versión sencilla: el día, las tareas, test y tarjetas del Profesor,
+  cronómetro y notas. Las fotos de los apuntes llegan juntas como un PDF a la carpeta de la asignatura.
+- **Los festivos cuentan**: ni en los nacionales ni en Semana Santa salen clases en «Tu día», ni suman en la asistencia.
+- **Qué nota necesitas**: si aún no has puesto todas las pruebas, lo que falta por definir también cuenta. Antes decía «ya no llega»
+  con una sola prueba apuntada.
+
 ### Aspecto nuevo
 
 - La ventana usa ya la **base común de los programas LIS**: mismo menú, mismo buscador, mismos avisos y mismos atajos que Vesperalis,

@@ -36,6 +36,7 @@
 					<Add library="winhttp" />
 					<Add library="bcrypt" />
 					<Add library="ws2_32" />
+					<Add library="iphlpapi" />
 					<Add library="uxtheme" />
 					<Add library="dwmapi" />
 					<Add library="user32" />
@@ -73,6 +74,12 @@
 			<Add library="shell32" />
 		</Linker>
 		<Unit filename="lis/Agenda.cpp">
+			<Option target="Interfaz grafica" />
+		</Unit>
+		<Unit filename="lis/Movil.cpp">
+			<Option target="Interfaz grafica" />
+		</Unit>
+		<Unit filename="src/Telefono.cpp">
 			<Option target="Interfaz grafica" />
 		</Unit>
 		<Unit filename="lis/Dibujo.cpp">

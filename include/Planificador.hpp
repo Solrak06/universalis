@@ -37,6 +37,8 @@ struct Clase {
     std::size_t asignatura = 0;
     int inicio = -1, fin = -1;           // -1 = no se sabe la hora
 };
+// «Navidad», «Semana Santa» o el festivo nacional que sea; vacio si es un dia corriente. Los de cada comunidad no estan.
+std::string diaSinClase(const Fecha& dia);
 std::vector<Clase> clasesDelDia(const Curso& curso, const Fecha& dia);  // ordenadas por hora
 
 // ------------------------------------------------------------------- tareas

@@ -54,6 +54,8 @@ double Asignatura::notaAcumulada() const {
 double Asignatura::notaNecesaria(double objetivo) const {
     double restante = ponderacionTotal() - ponderacionEvaluada();
     if (restante <= 0.001) return -1.0;  // ya no queda nada por evaluar
+    // Lo que aun no se ha apuntado tambien cuenta: con solo una prueba del 30 % puesta, queda el otro 70 %
+    restante = std::max(restante, 100.0 - ponderacionEvaluada());
     double faltan = objetivo - notaAcumulada();
     if (faltan <= 0.0) return 0.0;       // el objetivo ya esta asegurado
     return faltan / (restante / 100.0);  // media necesaria en lo que queda

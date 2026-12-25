@@ -8,6 +8,7 @@
 //   GuiPanelExpediente.cpp  Expediente
 //   GuiPanelDatos.cpp       Estadisticas, Profesor, Perfil y Ajustes
 //   GuiPanelBuscar.cpp      lo que se encuentra con Ctrl+F
+//   Telefono.cpp            lo mismo, en pequeno, para el movil
 //   GuiMain.cpp             datos, formularios y arranque (namespace app)
 // La ventana, el menu, el buscador, los avisos y el teclado son los de lis/, la base que comparten los
 // programas de LIS (lis/Lis.hpp).
@@ -199,6 +200,8 @@ struct Panel : lis::Programa {
     bool raton(UINT msg, POINT pt) override;
     void soltar(const std::vector<std::wstring>& rutas) override;
     bool recado(const std::wstring& t) override;
+    bool hayMovil() const override { return true; }
+    bool enMovil(EnMovil& e) override;    // Telefono.cpp
     bool marca(HDC dc, RECT r) override;
     void segundo() override;
     bool mensaje(UINT msg, WPARAM wp, LPARAM lp) override;

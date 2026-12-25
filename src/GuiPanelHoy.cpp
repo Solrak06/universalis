@@ -121,7 +121,8 @@ int pintarDia(Panel* p, HDC dc, int x, int y, int w) {
     }
     // Sin nada de estudio para hoy: planificarlo es lo que toca
     if (std::none_of(l.begin(), l.end(), [](const Linea& q) { return q.casilla != 0; })) {
-        const std::wstring t = l.empty() ? L"Nada en el plan para hoy." : L"Aún no has puesto cuándo estudiar.", b = L"Repartir la semana";
+        const std::wstring fiesta = gui::aW(plan::diaSinClase(Fecha::hoy()));
+        const std::wstring t = l.empty() ? (fiesta.empty() ? L"Nada en el plan para hoy." : fiesta + L": hoy no hay clase.") : L"Aún no has puesto cuándo estudiar.", b = L"Repartir la semana";
         const int wb = anchoBoton(p, dc, b);
         const bool cabe = anchoTexto(dc, s->f.texto, t) + wb + E(s, 16) <= w;
         texto(dc, s->f.texto, tm.textoSuave, t, rect(x, y + E(s, 14), w, E(s, 38)), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
